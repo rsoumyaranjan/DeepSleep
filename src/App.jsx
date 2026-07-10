@@ -16,16 +16,6 @@ import {
   Zap, 
   BatteryCharging 
 } from 'lucide-react';
-import { 
-  AreaChart, 
-  Area, 
-  XAxis, 
-  YAxis, 
-  Tooltip, 
-  ResponsiveContainer, 
-  BarChart, 
-  Bar 
-} from 'recharts';
 
 import SoundMixer from './components/SoundMixer';
 import NoiseTracker from './components/NoiseTracker';
@@ -354,34 +344,108 @@ export default function App() {
             {/* Charts Panel */}
             <div className="card">
               <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Sleep Quality Trends</h2>
-              <div style={{ width: '100%', height: '180px' }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={sleepLogs}>
-                    <defs>
-                      <linearGradient id="colorQuality" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="var(--color-accent)" stopOpacity={0.4}/>
-                        <stop offset="95%" stopColor="var(--color-accent)" stopOpacity={0}/>
-                      </linearGradient>
-                    </defs>
-                    <XAxis dataKey="date" stroke="var(--color-text-muted)" fontSize={11} />
-                    <Tooltip contentStyle={{ background: '#0a0b16', border: '1px solid var(--glass-border)' }} />
-                    <Area type="monotone" dataKey="quality" stroke="var(--color-accent)" fillOpacity={1} fill="url(#colorQuality)" />
-                  </AreaChart>
-                </ResponsiveContainer>
+              <div style={{ width: '100%', height: '180px', display: 'flex', flexDirection: 'column' }}>
+                <svg width="100%" height="140" viewBox="0 0 350 140" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="colorQuality" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="var(--color-accent)" stopOpacity={0.4}/>
+                      <stop offset="95%" stopColor="var(--color-accent)" stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <line x1="0" y1="30" x2="350" y2="30" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
+                  <line x1="0" y1="70" x2="350" y2="70" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
+                  <line x1="0" y1="110" x2="350" y2="110" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
+                  
+                  {sleepLogs.length > 1 && (
+                    <>
+                      <path
+                        d={`M 0,140 L ${sleepLogs.map((log, idx) => {
+                          const x = (idx / (sleepLogs.length - 1)) * 350;
+                          const y = 130 - (log.quality / 100) * 110;
+                          return `${x},${y}`;
+                        }).join(' L ')} L 350,140 Z`}
+                        fill="url(#colorQuality)"
+                      />
+                      <path
+                        d={`M ${sleepLogs.map((log, idx) => {
+                          const x = (idx / (sleepLogs.length - 1)) * 350;
+                          const y = 130 - (log.quality / 100) * 110;
+                          return `${x},${y}`;
+                        }).join(' L ')}`}
+                        fill="none"
+                        stroke="var(--color-accent)"
+                        strokeWidth="2.5"
+                      />
+                    </>
+                  )}
+                  {sleepLogs.map((log, idx) => {
+                    const x = (idx / (sleepLogs.length - 1)) * 350;
+                    const y = 130 - (log.quality / 100) * 110;
+                    return (
+                      <circle key={idx} cx={x} cy={y} r="4" fill="#fff" stroke="var(--color-accent)" strokeWidth="2" />
+                    );
+                  })}
+                </svg>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', fontSize: '11px', color: 'var(--color-text-muted)' }}>
+                  {sleepLogs.map((log, idx) => (
+                    <span key={idx}>{log.date}</span>
+                  ))}
+                </div>
               </div>
             </div>
 
             <div className="card">
               <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Duration vs Caffeine Intake</h2>
-              <div style={{ width: '100%', height: '180px' }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={sleepLogs}>
-                    <XAxis dataKey="date" stroke="var(--color-text-muted)" fontSize={11} />
-                    <Tooltip contentStyle={{ background: '#0a0b16', border: '1px solid var(--glass-border)' }} />
-                    <Bar dataKey="duration" fill="var(--color-primary)" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="caffeine" fill="var(--color-warning)" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+              <div style={{ width: '100%', height: '180px', display: 'flex', flexDirection: 'column' }}>
+                <svg width="100%" height="130" viewBox="0 0 350 130" preserveAspectRatio="none">
+                  <line x1="0" y1="30" x2="350" y2="30" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
+                  <line x1="0" y1="70" x2="350" y2="70" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
+                  
+                  {sleepLogs.map((log, idx) => {
+                    const maxScale = 10;
+                    const xOffset = (idx / sleepLogs.length) * 350 + 12;
+                    const durationHeight = Math.min((log.duration / maxScale) * 100, 100);
+                    const caffeineHeight = Math.min((log.caffeine / maxScale) * 100, 100);
+                    const barWidth = 10;
+
+                    return (
+                      <g key={idx}>
+                        <rect
+                          x={xOffset}
+                          y={120 - durationHeight}
+                          width={barWidth}
+                          height={durationHeight}
+                          fill="var(--color-primary)"
+                          rx="2"
+                        />
+                        <rect
+                          x={xOffset + barWidth + 4}
+                          y={120 - caffeineHeight}
+                          width={barWidth}
+                          height={caffeineHeight}
+                          fill="var(--color-warning)"
+                          rx="2"
+                        />
+                      </g>
+                    );
+                  })}
+                  <line x1="0" y1="120" x2="350" y2="120" stroke="rgba(255,255,255,0.1)" />
+                </svg>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', fontSize: '11px', color: 'var(--color-text-muted)' }}>
+                  {sleepLogs.map((log, idx) => (
+                    <span key={idx} style={{ width: '40px', textAlign: 'center' }}>{log.date}</span>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', marginTop: '6px', fontSize: '11px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <span style={{ width: '10px', height: '10px', background: 'var(--color-primary)', borderRadius: '2px' }} />
+                    <span style={{ color: 'var(--color-text-muted)' }}>Duration (hrs)</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <span style={{ width: '10px', height: '10px', background: 'var(--color-warning)', borderRadius: '2px' }} />
+                    <span style={{ color: 'var(--color-text-muted)' }}>Caffeine (cups)</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

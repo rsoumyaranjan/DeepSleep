@@ -16,20 +16,24 @@ export default function AISleepCoach() {
 
   // Initialize Web Speech API for voice transcribing
   useEffect(() => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      const rec = new SpeechRecognition();
-      rec.continuous = false;
-      rec.interimResults = false;
-      rec.lang = 'en-US';
+    try {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        const rec = new SpeechRecognition();
+        rec.continuous = false;
+        rec.interimResults = false;
+        rec.lang = 'en-US';
 
-      rec.onstart = () => setIsRecording(true);
-      rec.onend = () => setIsRecording(false);
-      rec.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        setInputText(prev => prev + ' ' + transcript);
-      };
-      recognitionRef.current = rec;
+        rec.onstart = () => setIsRecording(true);
+        rec.onend = () => setIsRecording(false);
+        rec.onresult = (event) => {
+          const transcript = event.results[0][0].transcript;
+          setInputText(prev => prev + ' ' + transcript);
+        };
+        recognitionRef.current = rec;
+      }
+    } catch (err) {
+      console.warn("Speech recognition not supported or blocked in this webview:", err);
     }
   }, []);
 
