@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { TrendingUp, BarChart2, Calendar, ShieldAlert, CheckCircle, Award } from 'lucide-react';
 
-export default function SleepAnalytics({ sessions = [], onDeleteSession }) {
+export default function SleepAnalytics({ sessions = [], onDeleteSession, onViewSession }) {
   const [timeframe, setTimeframe] = useState('weekly'); // weekly / monthly
 
   if (!sessions || sessions.length === 0) {
@@ -188,10 +188,13 @@ export default function SleepAnalytics({ sessions = [], onDeleteSession }) {
           {filteredSessions.map((session, idx) => (
             <div 
               key={session.id} 
+              onClick={() => onViewSession(session)}
               style={{
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px',
-                background: 'rgba(255,255,255,0.02)', borderRadius: '8px', border: '1px solid var(--glass-border)'
+                background: 'rgba(255,255,255,0.02)', borderRadius: '8px', border: '1px solid var(--glass-border)',
+                cursor: 'pointer', transition: 'background 0.2s'
               }}
+              className="log-row-interactive"
             >
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -210,8 +213,8 @@ export default function SleepAnalytics({ sessions = [], onDeleteSession }) {
                 </div>
               </div>
               <button 
-                onClick={() => onDeleteSession(session.id)}
-                style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '11px', cursor: 'pointer' }}
+                onClick={(e) => { e.stopPropagation(); onDeleteSession(session.id); }}
+                style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '11px', cursor: 'pointer', padding: '6px' }}
               >
                 Delete
               </button>

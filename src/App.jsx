@@ -28,6 +28,7 @@ import {
 import SleepAnalytics from './components/SleepAnalytics';
 import NoiseTracker from './components/NoiseTracker';
 import AISleepCoach from './components/AISleepCoach';
+import SleepSessionReport from './components/SleepSessionReport';
 import { SleepDetector } from './utils/SleepDetector';
 
 export default function App() {
@@ -74,6 +75,7 @@ export default function App() {
   const [currentDb, setCurrentDb] = useState(0);
   const [currentStage, setCurrentStage] = useState('Awake');
   const [motionVariance, setMotionVariance] = useState(0);
+  const [selectedSessionReport, setSelectedSessionReport] = useState(null);
 
   const trackerIntervalRef = useRef(null);
   const audioCtxRef = useRef(null);
@@ -214,6 +216,7 @@ export default function App() {
       try {
         const summary = detectorRef.current.compileSession(new Date());
         setSleepSessions(prev => [...prev, summary]);
+        setSelectedSessionReport(summary); // Open the report!
         setActiveTab('analytics'); // Go straight to trends visualization!
       } catch (err) {
         console.warn(err);
@@ -633,7 +636,11 @@ export default function App() {
 
         {/* 3. ANALYTICS / REPORTS TAB */}
         <div style={{ display: activeTab === 'analytics' ? 'block' : 'none' }}>
-          <SleepAnalytics sessions={sleepSessions} onDeleteSession={handleDeleteSession} />
+          <SleepAnalytics 
+            sessions={sleepSessions} 
+            onDeleteSession={handleDeleteSession} 
+            onViewSession={setSelectedSessionReport} 
+          />
         </div>
 
         {/* 4. BREATHING TAB */}
@@ -798,6 +805,14 @@ export default function App() {
             Coach
           </button>
         </nav>
+
+        {/* Detailed Sleep Report Overlay Modal */}
+        {selectedSessionReport && (
+          <SleepSessionReport 
+            session={selectedSessionReport} 
+            onClose={() => setSelectedSessionReport(null)} 
+          />
+        )}
       </div>
     </>
   );
