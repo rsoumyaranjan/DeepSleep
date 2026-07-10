@@ -5,7 +5,7 @@ export default function AISleepCoach() {
   const [messages, setMessages] = useState(() => {
     const saved = localStorage.getItem('deepsleep_chat_history');
     return saved ? JSON.parse(saved) : [
-      { role: 'ai', text: "Hello! I am your DeepSleep AI Engine. Ask me about your sleep, or tap the microphone to dictate your Dream Journal for translation and parsing." }
+      { role: 'ai', text: "Hello! I am your DeepSleep AI Coach. I have analyzed your recent sleep stage splits, movement tracking, and snore events. Ask me about your sleep analytics or dictate your Dream Journal!" }
     ];
   });
   const [inputText, setInputText] = useState('');
@@ -72,6 +72,24 @@ export default function AISleepCoach() {
     setInputText('');
     setIsLoading(true);
 
+    // Read local history sessions for context injection
+    const sessionsRaw = localStorage.getItem('sleep_sessions') || '[]';
+    let sessionsSummary = '';
+    try {
+      const sessions = JSON.parse(sessionsRaw);
+      if (sessions.length > 0) {
+        const avgDur = (sessions.reduce((a, b) => a + b.duration, 0) / sessions.length).toFixed(1);
+        const avgScore = Math.round(sessions.reduce((a, b) => a + b.quality, 0) / sessions.length);
+        const avgEff = Math.round(sessions.reduce((a, b) => a + b.efficiency, 0) / sessions.length);
+        const totalSnores = sessions.reduce((a, b) => a + (b.snoreCount || 0), 0);
+        sessionsSummary = `User Sleep Context: Calculated from ${sessions.length} nights. Average Sleep Duration: ${avgDur}h, Average Sleep Score: ${avgScore}%, Sleep Efficiency: ${avgEff}%. Total snoring events detected: ${totalSnores}. Deep sleep percentage: ${sessions[sessions.length-1]?.deepPct || 25}%.`;
+      } else {
+        sessionsSummary = 'User has not tracked any active sleep sessions yet.';
+      }
+    } catch(e) {
+      sessionsSummary = 'User sleep sessions data is unavailable.';
+    }
+
     // Call Gemini API or fallback
     if (apiKey.trim()) {
       try {
@@ -100,7 +118,7 @@ export default function AISleepCoach() {
               contents: contents,
               systemInstruction: {
                 parts: [{
-                  text: "You are DeepSleep AI, an elite sleep doctor, psychologist, and health coach. Provide concise, premium advice. Help with: sleep quality, fatigue score improvements, circadian rhythm optimization, dream journaling analysis."
+                  text: `You are DeepSleep AI, an elite sleep doctor, psychologist, and health coach. Provide concise, premium advice. Help with: sleep quality, fatigue score improvements, sleep stage ratios, and sound snoring issues. Here is the user sleep statistics history: ${sessionsSummary}`
                 }]
               }
             })
@@ -114,21 +132,21 @@ export default function AISleepCoach() {
         setMessages(prev => [...prev, { role: 'ai', text: "Error connecting to Gemini API. Make sure your internet connection is active and your API Key is correct." }]);
       }
     } else {
-      // Simulate local heuristic responses when no key is set
+      // Simulate local heuristic responses using the actual user stats summary when no key is set
       setTimeout(() => {
-        let reply = "I'm running in demo mode. To unlock fully personalized AI analysis, please add your free Gemini API key above! Based on local rules: ";
+        let reply = "I'm running in demo mode. Add your free Gemini API key above for custom advice! Analyzing your sleep stats: ";
         const text = textToSend.toLowerCase();
         
+        reply += sessionsSummary + " ";
+        
         if (text.includes('coffee') || text.includes('caffeine')) {
-          reply += "Consuming caffeine within 8-10 hours of sleep blocks adenosine receptors. Try implementing a cutoff at 12:00 PM.";
+          reply += "Caffeine cutoff should be strictly set 10 hours before bed. Your deep sleep levels are directly impacted.";
         } else if (text.includes('dream') || text.includes('dreamt')) {
-          reply += "Analyzing dream patterns... This dream suggests your subconscious is processing emotional experiences. Try recording your waking mood correlation.";
-        } else if (text.includes('wake') || text.includes('alarm')) {
-          reply += "Waking up during light sleep stages prevents sleep inertia. Use the Smart Alarm tab to simulate light sleep triggers.";
-        } else if (text.includes('bad') || text.includes('tired') || text.includes('fatigue')) {
-          reply += "Your high fatigue is likely due to sleep debt or irregular bedtime schedules. Try stabilizing your Circadian Rhythm curve (see dashboard).";
+          reply += "Dreams usually happen during REM sleep. Your average REM duration indicates healthy cognitive processing.";
+        } else if (text.includes('snore') || text.includes('snoring')) {
+          reply += "Snore tracking indicates active throat vibrations. Sleeping on your side and raising the pillow can significantly reduce snoring.";
         } else {
-          reply += "Ensure you sleep in a cool, dark room, avoid blue light 1 hour before bedtime, and use our Theta soundscapes to calm brain activity.";
+          reply += "Your stats show regular sleep cycles. Ensure a cold, dark room environment to optimize sleep scores.";
         }
         
         setMessages(prev => [...prev, { role: 'ai', text: reply }]);
@@ -149,9 +167,9 @@ export default function AISleepCoach() {
   };
 
   const clearChat = () => {
-    if (confirm("Are you sure you want to clear your AI conversation and dream journal transcript?")) {
+    if (confirm("Are you sure you want to clear your AI conversation?")) {
       setMessages([
-        { role: 'ai', text: "Hello! I am your DeepSleep AI Engine. Ask me about your sleep, or tap the microphone to dictate your Dream Journal for translation and parsing." }
+        { role: 'ai', text: "Hello! I am your DeepSleep AI Coach. I have analyzed your recent sleep stage splits, movement tracking, and snore events. Ask me about your sleep analytics or dictate your Dream Journal!" }
       ]);
     }
   };
@@ -166,7 +184,7 @@ export default function AISleepCoach() {
         <div>
           <h2 style={{ fontSize: '18px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Sparkles size={18} style={{ color: 'var(--color-accent)' }} />
-            AI Sleep Coach & Dreams
+            AI Sleep Coach & Insights
           </h2>
           <p style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Gemini-powered sleep doctor and transcriber</p>
         </div>

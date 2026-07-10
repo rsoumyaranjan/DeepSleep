@@ -1,15 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Compass, 
-  Activity, 
-  Music, 
+  Moon, 
+  TrendingUp, 
   Wind, 
   Bell, 
-  Mic, 
+  Sparkles, 
   Plus, 
   Calendar, 
   Coffee, 
-  Moon, 
   Smile, 
   ChevronRight, 
   Clock, 
@@ -17,47 +16,63 @@ import {
   BatteryCharging,
   Trash2,
   AlertCircle,
-  TrendingUp,
   Award,
   Volume2,
-  VolumeX
+  VolumeX,
+  Play,
+  Pause,
+  Info
 } from 'lucide-react';
 
-import SoundMixer from './components/SoundMixer';
+import SleepAnalytics from './components/SleepAnalytics';
 import NoiseTracker from './components/NoiseTracker';
 import AISleepCoach from './components/AISleepCoach';
+import { SleepDetector } from './utils/SleepDetector';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   
-  // Sleep diary / tracking state
-  const [sleepLogs, setSleepLogs] = useState(() => {
-    const saved = localStorage.getItem('sleep_logs');
+  // Sleep sessions history (from sensor tracking)
+  const [sleepSessions, setSleepSessions] = useState(() => {
+    const saved = localStorage.getItem('sleep_sessions');
     return saved ? JSON.parse(saved) : [
-      { date: 'Mon', duration: 7.2, quality: 78, caffeine: 2, alcohol: 0, stress: 'Medium', exercise: true },
-      { date: 'Tue', duration: 6.5, quality: 65, caffeine: 3, alcohol: 1, stress: 'High', exercise: false },
-      { date: 'Wed', duration: 8.0, quality: 85, caffeine: 1, alcohol: 0, stress: 'Low', exercise: true },
-      { date: 'Thu', duration: 7.5, quality: 80, caffeine: 2, alcohol: 0, stress: 'Medium', exercise: true },
-      { date: 'Fri', duration: 6.0, quality: 58, caffeine: 4, alcohol: 2, stress: 'High', exercise: false },
-      { date: 'Sat', duration: 8.5, quality: 92, caffeine: 0, alcohol: 1, stress: 'Low', exercise: true },
-      { date: 'Sun', duration: 7.8, quality: 88, caffeine: 1, alcohol: 0, stress: 'Low', exercise: true },
+      { id: '1', date: 'Jul 4', duration: 7.2, quality: 78, efficiency: 85, deepPct: 25, remPct: 20, lightPct: 45, awakePct: 10, snoreCount: 12, movementCount: 18, timeline: [] },
+      { id: '2', date: 'Jul 5', duration: 6.5, quality: 65, efficiency: 78, deepPct: 20, remPct: 15, lightPct: 50, awakePct: 15, snoreCount: 22, movementCount: 28, timeline: [] },
+      { id: '3', date: 'Jul 6', duration: 8.0, quality: 88, efficiency: 92, deepPct: 30, remPct: 25, lightPct: 35, awakePct: 10, snoreCount: 5,  movementCount: 12, timeline: [] },
+      { id: '4', date: 'Jul 7', duration: 7.5, quality: 80, efficiency: 86, deepPct: 26, remPct: 22, lightPct: 42, awakePct: 10, snoreCount: 8,  movementCount: 15, timeline: [] },
+      { id: '5', date: 'Jul 8', duration: 6.0, quality: 58, efficiency: 70, deepPct: 15, remPct: 15, lightPct: 55, awakePct: 15, snoreCount: 30, movementCount: 35, timeline: [] },
+      { id: '6', date: 'Jul 9', duration: 8.5, quality: 92, efficiency: 95, deepPct: 35, remPct: 20, lightPct: 40, awakePct: 5,  snoreCount: 3,  movementCount: 8,  timeline: [] },
     ];
   });
 
-  // Logging form state
-  const [logForm, setLogForm] = useState({
-    duration: 7.5,
-    quality: 80,
-    caffeine: 2,
-    alcohol: 0,
-    stress: 'Medium',
-    exercise: true,
-  });
-
-  // Chronotype circadian settings
+  // Chronotype profile
   const [chronotype, setChronotype] = useState('Bear'); // Lion, Bear, Wolf, Dolphin
 
-  // Real-time time states for Circadian Marker
+  // Smart Alarm target time and window
+  const [alarmTime, setAlarmTime] = useState('07:00');
+  const [alarmWindow, setAlarmWindow] = useState(30); 
+  const [isAlarmActive, setIsAlarmActive] = useState(false);
+  const [alarmDemoMode, setAlarmDemoMode] = useState(true);
+
+  // Active Sleep Tracking States
+  const [isTracking, setIsTracking] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [currentDb, setCurrentDb] = useState(0);
+  const [currentStage, setCurrentStage] = useState('Awake');
+  const [motionVariance, setMotionVariance] = useState(0);
+
+  const trackerIntervalRef = useRef(null);
+  const audioCtxRef = useRef(null);
+  const audioStreamRef = useRef(null);
+  const audioIntervalRef = useRef(null);
+  const detectorRef = useRef(null);
+  
+  // Real Alarm Trigger sound
+  const alarmAudioCtxRef = useRef(null);
+  const alarmIntervalRef = useRef(null);
+  const [simulatedAlarmTriggered, setSimulatedAlarmTriggered] = useState(false);
+
+  // Real-time local clock state for Circadian Engine
   const [currentHour, setCurrentHour] = useState(() => {
     const d = new Date();
     return d.getHours() + d.getMinutes() / 60;
@@ -71,15 +86,157 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Smart Alarm state
-  const [alarmTime, setAlarmTime] = useState('07:00');
-  const [alarmWindow, setAlarmWindow] = useState(30); // 30 min light sleep window
-  const [isAlarmActive, setIsAlarmActive] = useState(false);
-  const [simulatedAlarmTriggered, setSimulatedAlarmTriggered] = useState(false);
-  const [alarmDemoMode, setAlarmDemoMode] = useState(true); // Demo mode triggers alarm in 5s, otherwise real clock trigger
+  // Save sessions to localStorage
+  useEffect(() => {
+    localStorage.setItem('sleep_sessions', JSON.stringify(sleepSessions));
+  }, [sleepSessions]);
 
-  const alarmAudioCtxRef = useRef(null);
-  const alarmIntervalRef = useRef(null);
+  // Accelerometer motion listener
+  const handleDeviceMotion = (e) => {
+    if (!detectorRef.current) return;
+    const accel = e.accelerationIncludingGravity || e.acceleration || { x: 0, y: 0, z: 0 };
+    detectorRef.current.addMotionSample(accel.x || 0, accel.y || 0, accel.z || 0);
+  };
+
+  const startTracking = async () => {
+    // Request microphone permission and access
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioStreamRef.current = stream;
+
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      audioCtxRef.current = new AudioCtx();
+      const source = audioCtxRef.current.createMediaStreamSource(stream);
+      const analyser = audioCtxRef.current.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+
+      const bufferLength = analyser.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+
+      // Start movement/device motion permissions
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        const res = await DeviceMotionEvent.requestPermission();
+        if (res === 'granted') {
+          window.addEventListener('devicemotion', handleDeviceMotion);
+        }
+      } else {
+        window.addEventListener('devicemotion', handleDeviceMotion);
+      }
+
+      // Initialize sleep detector model
+      detectorRef.current = new SleepDetector();
+      detectorRef.current.start();
+
+      setIsTracking(true);
+      setElapsedSeconds(0);
+      setCurrentStage('Awake');
+
+      // Tracker status updater loop (runs every second)
+      trackerIntervalRef.current = setInterval(() => {
+        setElapsedSeconds(prev => {
+          const nextSecs = prev + 1;
+          const mins = nextSecs / 60;
+          
+          // Estimate stage and record to timeline every 10 seconds for demo accuracy
+          if (nextSecs % 10 === 0 && detectorRef.current) {
+            const stage = detectorRef.current.estimateSleepStage(mins);
+            setCurrentStage(stage);
+            detectorRef.current.timeline.push({
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              stage
+            });
+            
+            // Smart alarm check logic during active sleep tracking
+            if (isAlarmActive) {
+              checkSmartAlarmTrigger(mins, stage);
+            }
+          }
+          return nextSecs;
+        });
+      }, 1000);
+
+      // Sound analyzer loop
+      audioIntervalRef.current = setInterval(() => {
+        if (!analyser) return;
+        analyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < bufferLength; i++) {
+          sum += dataArray[i];
+        }
+        const avg = sum / bufferLength;
+        const db = Math.round((avg / 255) * 50); // Normalized scale
+        setCurrentDb(db);
+
+        if (detectorRef.current) {
+          detectorRef.current.addAudioSample(db);
+          detectorRef.current.classifyAudioEvent(db);
+          setMotionVariance(parseFloat(detectorRef.current.calculateMotionVariance().toFixed(2)));
+        }
+      }, 1000);
+
+    } catch (err) {
+      console.error("Tracking setup failure:", err);
+      alert("Microphone permission required for sound monitoring sleep cycles.");
+    }
+  };
+
+  const stopTracking = () => {
+    // Clear intervals
+    clearInterval(trackerIntervalRef.current);
+    clearInterval(audioIntervalRef.current);
+    window.removeEventListener('devicemotion', handleDeviceMotion);
+
+    // Stop streams
+    if (audioStreamRef.current) {
+      audioStreamRef.current.getTracks().forEach(track => track.stop());
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close();
+    }
+
+    if (detectorRef.current) {
+      const summary = detectorRef.current.compileSession(new Date());
+      setSleepSessions(prev => [...prev, summary]);
+      setActiveTab('analytics'); // Go straight to trends visualization!
+    }
+
+    setIsTracking(false);
+  };
+
+  // Smart Alarm Checker
+  const checkSmartAlarmTrigger = (elapsedMins, currentEstStage) => {
+    if (alarmDemoMode) {
+      // Trigger after 30 seconds for test alarm demonstration
+      if (elapsedSeconds >= 30) {
+        triggerAlarmAlert();
+      }
+    } else {
+      // Check if actual clock falls in the wake window
+      const now = new Date();
+      const alarmHour = parseInt(alarmTime.split(':')[0]);
+      const alarmMin = parseInt(alarmTime.split(':')[1]);
+      
+      const alarmDate = new Date();
+      alarmDate.setHours(alarmHour, alarmMin, 0, 0);
+
+      const diffMs = alarmDate - now;
+      const diffMins = diffMs / 60000;
+
+      // If user wakes up in the light sleep or REM stage during the window, alarm triggers!
+      if (diffMins > 0 && diffMins <= alarmWindow && (currentEstStage === 'Light' || currentEstStage === 'Awake')) {
+        triggerAlarmAlert();
+      } else if (diffMins <= 0) {
+        // Force alarm at exact target deadline
+        triggerAlarmAlert();
+      }
+    }
+  };
+
+  const triggerAlarmAlert = () => {
+    setSimulatedAlarmTriggered(true);
+    startAlarmSound();
+  };
 
   const startAlarmSound = () => {
     if (alarmIntervalRef.current) return;
@@ -119,9 +276,9 @@ export default function App() {
     }
   };
 
-  // Breathing Coach states and programs
-  const [breathingProgram, setBreathingProgram] = useState('4-7-8'); // '4-7-8', 'box', 'coherent', 'relax'
-  const [breathState, setBreathState] = useState('Tap Start'); // Inhale, Hold, Exhale, Tap Start
+  // Breathing Pacing States
+  const [breathingProgram, setBreathingProgram] = useState('4-7-8');
+  const [breathState, setBreathState] = useState('Tap Start');
   const [breathTimer, setBreathTimer] = useState(0);
   const [audioCueActive, setAudioCueActive] = useState(true);
 
@@ -131,56 +288,24 @@ export default function App() {
   const breathOscRef = useRef(null);
 
   const breathingProgramsList = {
-    '4-7-8': {
-      name: '4-7-8 Relaxing Breath',
-      desc: 'Deep relaxation for sleep induction.',
-      inhale: 4,
-      hold1: 7,
-      exhale: 8,
-      hold2: 0
-    },
-    'box': {
-      name: 'Box Breathing (4-4-4-4)',
-      desc: 'Navy SEAL method to reduce cortisol and stress.',
-      inhale: 4,
-      hold1: 4,
-      exhale: 4,
-      hold2: 4
-    },
-    'coherent': {
-      name: 'Coherent Breathing (5-5)',
-      desc: 'Balance the autonomic nervous system and soothe heart rate variability.',
-      inhale: 5,
-      hold1: 0,
-      exhale: 5,
-      hold2: 0
-    },
-    'relax': {
-      name: 'Sleep Induction Breath (4-6)',
-      desc: 'Extended exhalation to trigger the vagus nerve.',
-      inhale: 4,
-      hold1: 0,
-      exhale: 6,
-      hold2: 0
-    }
+    '4-7-8': { name: '4-7-8 Relaxing Breath', desc: 'Soothes parasympathetic activity.', inhale: 4, hold1: 7, exhale: 8, hold2: 0 },
+    'box': { name: 'Box Breathing (4s)', desc: 'Clears focus and balances energy.', inhale: 4, hold1: 4, exhale: 4, hold2: 4 },
+    'coherent': { name: 'Coherent Breathing (5s)', desc: 'Optimizes heart rate variability sync.', inhale: 5, hold1: 0, exhale: 5, hold2: 0 },
+    'relax': { name: 'Sleep Pacing (4-6)', desc: 'Induces sleep via vagus activation.', inhale: 4, hold1: 0, exhale: 6, hold2: 0 }
   };
 
-  // Web Audio breathing sound synthesis
   const initBreathAudio = () => {
     if (!breathAudioCtxRef.current) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AudioCtx();
-      breathAudioCtxRef.current = ctx;
-
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0, ctx.currentTime);
-      gain.connect(ctx.destination);
+      breathAudioCtxRef.current = new AudioCtx();
+      const gain = breathAudioCtxRef.current.createGain();
+      gain.gain.setValueAtTime(0, breathAudioCtxRef.current.currentTime);
+      gain.connect(breathAudioCtxRef.current.destination);
       breathGainRef.current = gain;
 
-      // Low frequency hum for relaxation guide
-      const osc = ctx.createOscillator();
+      const osc = breathAudioCtxRef.current.createOscillator();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(120, ctx.currentTime);
+      osc.frequency.setValueAtTime(120, breathAudioCtxRef.current.currentTime);
       osc.connect(gain);
       osc.start();
       breathOscRef.current = osc;
@@ -200,15 +325,12 @@ export default function App() {
     gain.cancelScheduledValues(now);
 
     if (stage === 'Inhale') {
-      // Rise pitch and volume
-      osc.frequency.exponentialRampToValueAtTime(180, now + duration);
-      gain.linearRampToValueAtTime(0.3, now + duration);
+      osc.frequency.exponentialRampToValueAtTime(170, now + duration);
+      gain.linearRampToValueAtTime(0.25, now + duration);
     } else if (stage === 'Hold') {
-      // Hold volume and keep pitch high
-      gain.setValueAtTime(0.3, now);
-      osc.frequency.setValueAtTime(180, now);
+      gain.setValueAtTime(0.25, now);
+      osc.frequency.setValueAtTime(170, now);
     } else if (stage === 'Exhale') {
-      // Lower pitch and volume
       osc.frequency.exponentialRampToValueAtTime(100, now + duration);
       gain.linearRampToValueAtTime(0.01, now + duration);
     } else {
@@ -218,26 +340,17 @@ export default function App() {
 
   const stopBreathAudio = () => {
     if (breathAudioCtxRef.current) {
-      try {
-        if (breathOscRef.current) {
-          breathOscRef.current.stop();
-        }
-      } catch(e){}
-      try {
-        breathAudioCtxRef.current.close();
-      } catch(e){}
+      try { if (breathOscRef.current) breathOscRef.current.stop(); } catch(e){}
+      try { breathAudioCtxRef.current.close(); } catch(e){}
       breathAudioCtxRef.current = null;
       breathGainRef.current = null;
       breathOscRef.current = null;
     }
   };
 
-  // Breathing Coach Loop
   const startBreathing = () => {
     if (breathInterval.current) clearInterval(breathInterval.current);
-    if (audioCueActive) {
-      initBreathAudio();
-    }
+    if (audioCueActive) initBreathAudio();
 
     const prog = breathingProgramsList[breathingProgram];
     let stages = [];
@@ -278,351 +391,123 @@ export default function App() {
     stopBreathAudio();
   };
 
-  useEffect(() => {
-    return () => stopBreathing();
-  }, []);
-
-  // Save logs
-  useEffect(() => {
-    localStorage.setItem('sleep_logs', JSON.stringify(sleepLogs));
-  }, [sleepLogs]);
-
-  // Calculate advanced stats & insights
-  const calculateFatigue = () => {
-    if (sleepLogs.length === 0) return 50;
-    const recent = sleepLogs[sleepLogs.length - 1];
-    let score = 100;
-    
-    const durationDebt = Math.max(0, 8 - recent.duration);
-    score -= durationDebt * 12;
-    score -= (100 - recent.quality) * 0.4;
-    score -= recent.caffeine * 5;
-    score -= recent.alcohol * 8;
-
-    if (recent.stress === 'High') score -= 15;
-    if (recent.stress === 'Medium') score -= 7;
-    if (recent.exercise) score += 8;
-
-    return Math.max(0, Math.min(100, Math.round(score)));
-  };
-
-  const calculateRecovery = () => {
-    if (sleepLogs.length === 0) return 50;
-    const avgQuality = sleepLogs.reduce((acc, log) => acc + log.quality, 0) / sleepLogs.length;
-    const avgDuration = sleepLogs.reduce((acc, log) => acc + log.duration, 0) / sleepLogs.length;
-    
-    let score = (avgQuality * 0.6) + (avgDuration * 5);
-    return Math.max(0, Math.min(100, Math.round(score)));
-  };
-
-  // Insight generator helper
-  const generateInsights = () => {
-    if (sleepLogs.length < 3) {
-      return ["Need at least 3 logged sleep nights to unlock correlation insights."];
-    }
-    const insights = [];
-
-    // Sleep Debt calculation
-    const avgDuration = sleepLogs.reduce((acc, log) => acc + log.duration, 0) / sleepLogs.length;
-    const sleepDebt = Math.max(0, 8.0 - avgDuration).toFixed(1);
-    if (parseFloat(sleepDebt) > 0) {
-      insights.push(`Average sleep debt is ${sleepDebt} hrs/night. Try matching a 8.0-hr target.`);
-    } else {
-      insights.push("Great sleep duration! You have 0.0 hrs of sleep debt.");
-    }
-
-    // Bedtime consistency
-    const avgQuality = sleepLogs.reduce((acc, log) => acc + log.quality, 0) / sleepLogs.length;
-    const variance = sleepLogs.map(l => Math.pow(l.quality - avgQuality, 2)).reduce((a,b)=>a+b, 0) / sleepLogs.length;
-    const stdDev = Math.sqrt(variance);
-    const consistency = Math.max(50, Math.round(100 - stdDev * 2.5));
-    insights.push(`Bedtime Consistency Score: ${consistency}% (Target > 90%).`);
-
-    // Alcohol vs Quality correlation
-    const alcoholLogs = sleepLogs.filter(l => l.alcohol > 0);
-    const cleanLogs = sleepLogs.filter(l => l.alcohol === 0);
-    if (alcoholLogs.length > 0 && cleanLogs.length > 0) {
-      const alcAvg = alcoholLogs.reduce((a, b) => a + b.quality, 0) / alcoholLogs.length;
-      const cleanAvg = cleanLogs.reduce((a, b) => a + b.quality, 0) / cleanLogs.length;
-      const difference = cleanAvg - alcAvg;
-      if (difference > 0) {
-        insights.push(`Alcohol drops sleep quality by an average of ${difference.toFixed(0)}%.`);
-      }
-    }
-
-    // Exercise correlation
-    const exerciseLogs = sleepLogs.filter(l => l.exercise);
-    const sedentaryLogs = sleepLogs.filter(l => !l.exercise);
-    if (exerciseLogs.length > 0 && sedentaryLogs.length > 0) {
-      const activeAvg = exerciseLogs.reduce((a, b) => a + b.quality, 0) / exerciseLogs.length;
-      const sedentaryAvg = sedentaryLogs.reduce((a, b) => a + b.quality, 0) / sedentaryLogs.length;
-      const difference = activeAvg - sedentaryAvg;
-      if (difference > 0) {
-        insights.push(`Exercising boosts your sleep quality score by +${difference.toFixed(0)}%!`);
-      }
-    }
-
-    // Stress impact
-    const highStressLogs = sleepLogs.filter(l => l.stress === 'High');
-    const lowStressLogs = sleepLogs.filter(l => l.stress === 'Low');
-    if (highStressLogs.length > 0 && lowStressLogs.length > 0) {
-      const highStressAvg = highStressLogs.reduce((a, b) => a + b.quality, 0) / highStressLogs.length;
-      const lowStressAvg = lowStressLogs.reduce((a, b) => a + b.quality, 0) / lowStressLogs.length;
-      const difference = lowStressAvg - highStressAvg;
-      if (difference > 0) {
-        insights.push(`High stress periods degrade sleep performance by ${difference.toFixed(0)} points.`);
-      }
-    }
-
-    return insights;
-  };
-
-  const fatigueScore = calculateFatigue();
-  const recoveryScore = calculateRecovery();
-  const analyticsInsights = generateInsights();
-
-  const handleAddLog = (e) => {
-    e.preventDefault();
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const nextDay = days[sleepLogs.length % 7];
-    const newLog = {
-      date: nextDay,
-      duration: parseFloat(logForm.duration),
-      quality: parseInt(logForm.quality),
-      caffeine: parseInt(logForm.caffeine),
-      alcohol: parseInt(logForm.alcohol),
-      stress: logForm.stress,
-      exercise: logForm.exercise
-    };
-    setSleepLogs([...sleepLogs, newLog]);
-  };
-
-  const handleDeleteLog = (idx) => {
-    setSleepLogs(prev => prev.filter((_, i) => i !== idx));
-  };
-
-  // Chronotype profiles
+  // Circadian helpers
   const chronotypes = {
-    Lion: { 
-      sleep: '9:00 PM', 
-      wake: '5:00 AM', 
-      desc: 'Early bird. Peaks alert early morning; Melatonin releases early.',
-      getPhase: (hr) => {
-        if (hr >= 5 && hr < 11) return 'Peak Focus Phase';
-        if (hr >= 11 && hr < 14) return 'Post-Lunch Recharge Phase';
-        if (hr >= 14 && hr < 21) return 'Wind-Down Melatonin Onset';
-        return 'Deep Sleep Window';
-      }
-    },
-    Bear: { 
-      sleep: '11:00 PM', 
-      wake: '7:00 AM', 
-      desc: 'Solar cycle alignment. Peaks mid-morning; Steady melatonin onset.',
-      getPhase: (hr) => {
-        if (hr >= 7 && hr < 12) return 'Peak Focus Phase';
-        if (hr >= 12 && hr < 15) return 'Post-Lunch Dip / Light Nap Phase';
-        if (hr >= 15 && hr < 22) return 'Evening Wind-Down Phase';
-        return 'Deep Sleep Window';
-      }
-    },
-    Wolf: { 
-      sleep: '1:00 AM', 
-      wake: '9:00 AM', 
-      desc: 'Night owl. Peak creative alertness starts late afternoon/evening.',
-      getPhase: (hr) => {
-        if (hr >= 9 && hr < 14) return 'Morning Wake Up / Inertia Phase';
-        if (hr >= 14 && hr < 22) return 'Creative Alertness Peak Phase';
-        if (hr >= 22 && hr < 1) return 'Slow Sleep Induction';
-        return 'Deep Sleep Window';
-      }
-    },
-    Dolphin: { 
-      sleep: '12:00 AM', 
-      wake: '6:30 AM', 
-      desc: 'Light sleep cycle. Fragmented sleep pressure; high morning anxiety.',
-      getPhase: (hr) => {
-        if (hr >= 6.5 && hr < 11) return 'Alertness Rise Phase';
-        if (hr >= 11 && hr < 16) return 'Mental Recharge Phase';
-        if (hr >= 16 && hr < 23.5) return 'Slight Fatigue & Cortisol Release';
-        return 'Vulnerable Sleep Stage';
-      }
-    }
+    Lion: { sleep: '9:00 PM', wake: '5:00 AM', desc: 'Peaks morning alert; melatonin rises early.' },
+    Bear: { sleep: '11:00 PM', wake: '7:00 AM', desc: 'Solar cycle alignment. Balanced focus curves.' },
+    Wolf: { sleep: '1:00 AM', wake: '9:00 AM', desc: 'Night owl productivity peaks late evening.' },
+    Dolphin: { sleep: '12:00 AM', wake: '6:30 AM', desc: 'Light sleep cycles with active stress alert.' }
   };
 
-  // Smart Alarm Real Time check logic
-  useEffect(() => {
-    let alarmTimer;
-    if (isAlarmActive) {
-      if (alarmDemoMode) {
-        // Fast 5s demo wake window trigger
-        alarmTimer = setTimeout(() => {
-          setSimulatedAlarmTriggered(true);
-          startAlarmSound();
-        }, 5000);
-      } else {
-        // Check actual system clock time every second
-        alarmTimer = setInterval(() => {
-          const now = new Date();
-          const currentHourStr = String(now.getHours()).padStart(2, '0');
-          const currentMinStr = String(now.getMinutes()).padStart(2, '0');
-          const clockTimeStr = `${currentHourStr}:${currentMinStr}`;
-          
-          if (clockTimeStr === alarmTime) {
-            setSimulatedAlarmTriggered(true);
-            startAlarmSound();
-            clearInterval(alarmTimer);
-          }
-        }, 1000);
-      }
-    } else {
-      stopAlarmSound();
-    }
-
-    return () => {
-      clearTimeout(alarmTimer);
-      clearInterval(alarmTimer);
-      stopAlarmSound();
-    };
-  }, [isAlarmActive, alarmDemoMode, alarmTime]);
-
-  // Calculate live circadian marker x, y coordinates
+  // Circadian dots
   const pct = currentHour / 24;
   const dotX = 10 + pct * 340;
   const dotY = 40 - 30 * Math.sin(pct * 2 * Math.PI);
 
-  // Sound play status listener for ambient animations
-  const [ambientPulse, setAmbientPulse] = useState(false);
-  useEffect(() => {
-    const handleMixerActivity = () => {
-      // Toggle a CSS anim triggers depending on volume
-      setAmbientPulse(true);
-    };
-    // Dummy check: triggers if sound mixers are on
-  }, []);
+  // Format tracking elapsed time
+  const formatElapsed = (totalSecs) => {
+    const hrs = Math.floor(totalSecs / 3600);
+    const mins = Math.floor((totalSecs % 3600) / 60);
+    const secs = totalSecs % 60;
+    return `${hrs < 10 ? '0' : ''}${hrs}h ${mins < 10 ? '0' : ''}${mins}m ${secs < 10 ? '0' : ''}${secs}s`;
+  };
+
+  // Delete session from list
+  const handleDeleteSession = (id) => {
+    setSleepSessions(prev => prev.filter(s => s.id !== id));
+  };
 
   return (
     <>
+      {/* Dynamic starscape */}
       <div className="space-bg">
         <div className="stars"></div>
-        <div className={`nebula-purple ${ambientPulse ? 'pulsing' : ''}`}></div>
+        <div className={`nebula-purple ${isTracking ? 'pulsing' : ''}`}></div>
         <div className="nebula-cyan"></div>
       </div>
 
       <div className="app-container">
-        <header className="header">
-          <div>
-            <h1>DeepSleep</h1>
-            <div className="subtitle">AI Sleep OS</div>
+        
+        {/* Custom Premium Logo Header */}
+        <header className="header" style={{ borderBottom: '1px solid var(--glass-border)', paddingBottom: '16px', marginBottom: '16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <svg width="34" height="34" viewBox="0 0 100 100" fill="none">
+              <circle cx="50" cy="50" r="45" stroke="url(#logo-grad)" strokeWidth="6" />
+              <path d="M 50,20 A 30,30 0 1,0 80,50 A 30,30 0 1,1 50,20 Z" fill="url(#moon-grad)" />
+              <defs>
+                <linearGradient id="logo-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="var(--color-primary)" />
+                  <stop offset="100%" stopColor="var(--color-accent)" />
+                </linearGradient>
+                <linearGradient id="moon-grad" x1="0.3" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="var(--color-accent)" />
+                  <stop offset="100%" stopColor="var(--color-primary)" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <div>
+              <h1 style={{ margin: 0, lineHeight: 1.1 }}>DeepSleep</h1>
+              <div className="subtitle">Professional Sleep OS</div>
+            </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--glass-bg)', padding: '6px 12px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-            <Moon size={14} style={{ color: 'var(--color-accent)' }} />
-            <span style={{ fontSize: '12px', fontWeight: 600 }}>{chronotype} Pattern</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'var(--glass-bg)', padding: '6px 12px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
+            <Smile size={14} style={{ color: 'var(--color-accent)' }} />
+            <span style={{ fontSize: '11px', fontWeight: 600 }}>{chronotype} Pattern</span>
           </div>
         </header>
 
-        {/* --- DASHBOARD TAB --- */}
+        {/* --- TABS RENDERING --- */}
+        
+        {/* 1. DASHBOARD TAB */}
         <div style={{ display: activeTab === 'dashboard' ? 'block' : 'none' }}>
           <div>
-            {/* Scoreboard Gauges */}
-            <div className="scores-container">
-              <div className="card score-card glow-primary">
-                <div className="score-ring">
-                  <svg width="70" height="70" style={{ transform: 'rotate(-90deg)' }}>
-                    <circle cx="35" cy="35" r="30" fill="transparent" stroke="rgba(255,255,255,0.05)" strokeWidth="4" />
-                    <circle cx="35" cy="35" r="30" fill="transparent" stroke="var(--color-primary)" strokeWidth="4" 
-                      strokeDasharray={2 * Math.PI * 30} 
-                      strokeDashoffset={2 * Math.PI * 30 * (1 - fatigueScore / 100)} 
-                    />
-                  </svg>
-                  <div style={{ position: 'absolute' }} className="score-value">{fatigueScore}</div>
-                </div>
-                <div className="score-label">Fatigue Score</div>
-              </div>
-
-              <div className="card score-card glow-accent">
-                <div className="score-ring">
-                  <svg width="70" height="70" style={{ transform: 'rotate(-90deg)' }}>
-                    <circle cx="35" cy="35" r="30" fill="transparent" stroke="rgba(255,255,255,0.05)" strokeWidth="4" />
-                    <circle cx="35" cy="35" r="30" fill="transparent" stroke="var(--color-accent)" strokeWidth="4" 
-                      strokeDasharray={2 * Math.PI * 30} 
-                      strokeDashoffset={2 * Math.PI * 30 * (1 - recoveryScore / 100)} 
-                    />
-                  </svg>
-                  <div style={{ position: 'absolute' }} className="score-value">{recoveryScore}%</div>
-                </div>
-                <div className="score-label">Sleep Recovery</div>
-              </div>
-            </div>
-
-            {/* Dynamic Circadian Rhythm Curve Engine */}
+            {/* Circadian rhythm */}
             <div className="card glow-accent">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                <h2 style={{ fontSize: '17px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <TrendingUp size={18} style={{ color: 'var(--color-accent)' }} />
-                  Circadian Rhythm Engine
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <h2 style={{ fontSize: '16px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Compass size={18} style={{ color: 'var(--color-accent)' }} />
+                  Circadian Status Engine
                 </h2>
                 <select 
                   value={chronotype} 
                   onChange={(e) => setChronotype(e.target.value)}
-                  style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid var(--glass-border)', padding: '4px 8px', borderRadius: '8px', color: '#fff', outline: 'none', fontSize: '12px' }}
+                  style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid var(--glass-border)', padding: '4px 8px', borderRadius: '8px', color: '#fff', outline: 'none', fontSize: '11px' }}
                 >
-                  <option value="Bear">Bear Profile</option>
-                  <option value="Lion">Lion Profile</option>
-                  <option value="Wolf">Wolf Profile</option>
-                  <option value="Dolphin">Dolphin Profile</option>
+                  <option value="Bear">Bear Cycle</option>
+                  <option value="Lion">Lion Cycle</option>
+                  <option value="Wolf">Wolf Cycle</option>
+                  <option value="Dolphin">Dolphin Cycle</option>
                 </select>
               </div>
 
-              <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '12px' }}>
-                {chronotypes[chronotype].desc}
+              <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '16px' }}>
+                {chronotypes[chronotype].desc} Recommended sleep hours: 8.0.
               </p>
 
-              {/* Phase Highlight Alert */}
-              <div style={{ padding: '8px 12px', background: 'rgba(0, 240, 255, 0.08)', borderLeft: '3px solid var(--color-accent)', borderRadius: '6px', marginBottom: '16px', fontSize: '12px' }}>
-                Current State: <strong>{chronotypes[chronotype].getPhase(currentHour)}</strong>
-              </div>
-
-              {/* Dynamic Circadian Curve SVG */}
-              <div style={{ width: '100%', height: '110px', background: 'rgba(0,0,0,0.25)', borderRadius: '12px', padding: '15px 10px', position: 'relative' }}>
-                <svg width="100%" height="80" viewBox="0 0 360 80" preserveAspectRatio="none">
-                  {/* Wave Line */}
+              {/* Simple Circadian Wave SVG */}
+              <div style={{ width: '100%', height: '100px', background: 'rgba(0,0,0,0.2)', borderRadius: '12px', padding: '10px 5px', position: 'relative' }}>
+                <svg width="100%" height="80" viewBox="0 0 360 80">
                   <path 
                     d="M 10,40 Q 90,0 180,40 T 350,40" 
                     fill="none" 
-                    stroke="rgba(255, 255, 255, 0.15)" 
-                    strokeWidth="2" 
+                    stroke="var(--color-accent)" 
+                    strokeWidth="2.5" 
                   />
-                  {/* Filled area */}
-                  <path 
-                    d="M 10,40 Q 90,0 180,40 T 350,40 L 350,80 L 10,80 Z" 
-                    fill="url(#circadian-glow)" 
-                    opacity="0.25"
-                  />
-                  <defs>
-                    <linearGradient id="circadian-glow" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--color-accent)" />
-                      <stop offset="100%" stopColor="transparent" />
-                    </linearGradient>
-                  </defs>
-                  
-                  {/* Live position Dot */}
-                  <circle cx={dotX} cy={dotY} r="7" fill="#fff" stroke="var(--color-accent)" strokeWidth="3" style={{ filter: 'drop-shadow(0 0 4px var(--color-accent))' }}>
-                    <animate attributeName="r" values="6;9;6" dur="2s" repeatCount="indefinite" />
-                  </circle>
+                  <circle cx={dotX} cy={dotY} r="6" fill="#fff" stroke="var(--color-primary)" strokeWidth="3" />
                 </svg>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
-                  <span>Morning Focus (06:00)</span>
-                  <span>Nap Phase (12:00)</span>
-                  <span>Melatonin (20:00)</span>
+                  <span>Morning Focus</span>
+                  <span>Midday Recharge</span>
+                  <span>Melatonin Wind-down</span>
                 </div>
               </div>
             </div>
 
-            {/* Smart Alarm Quick Controls */}
+            {/* Smart Alarm Quick Setup Card */}
             <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div>
-                <h3 style={{ fontSize: '15px', fontWeight: 600 }}>Next Smart Alarm</h3>
-                <p style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Wakes you up gently within light sleep phase</p>
+                <h3 style={{ fontSize: '15px', fontWeight: 600 }}>Smart Alarm Sleep Phase</h3>
+                <p style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Wakes you up gently in your light sleep window</p>
               </div>
               <button 
                 onClick={() => setActiveTab('alarm')}
@@ -632,274 +517,99 @@ export default function App() {
                 Configure
               </button>
             </div>
-
-            {/* AI Assistant Chat Preview */}
+            
             <AISleepCoach />
           </div>
         </div>
 
-        {/* --- TRACKER / LOGS TAB --- */}
+        {/* 2. TRACK SLEEP TAB */}
         <div style={{ display: activeTab === 'tracker' ? 'block' : 'none' }}>
           <div>
-            {/* Log form */}
-            <form className="card" onSubmit={handleAddLog}>
-              <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Log Last Night's Sleep</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
-                <div>
-                  <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>Sleep Duration (hrs)</label>
-                  <input 
-                    type="number" 
-                    step="0.1" 
-                    value={logForm.duration}
-                    onChange={(e) => setLogForm({ ...logForm, duration: e.target.value })}
-                    style={{ width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--glass-border)', padding: '10px', borderRadius: '8px', color: '#fff', outline: 'none' }}
-                  />
+            {!isTracking ? (
+              <div className="card glow-primary" style={{ textAlign: 'center', padding: '40px 20px' }}>
+                <h2 style={{ fontSize: '20px', fontWeight: 700, marginBottom: '8px' }}>Active Sleep Monitor</h2>
+                <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '30px', maxWidth: '300px', margin: '0 auto 30px auto' }}>
+                  Place your phone on the bedside table. Sleep OS will monitor your motion levels and ambient snoring cycles to compute sleep stages.
+                </p>
+
+                {/* Info panels */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)', margin: '0 auto 30px auto', maxWidth: '320px', textAlign: 'left' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
+                    <CheckCircle size={16} style={{ color: 'var(--color-accent)' }} />
+                    <span>Microphone analysis active</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
+                    <CheckCircle size={16} style={{ color: 'var(--color-accent)' }} />
+                    <span>Accelerometer motion tracking active</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
+                    <CheckCircle size={16} style={{ color: 'var(--color-accent)' }} />
+                    <span>Smart Alarm phase trigger integrated</span>
+                  </div>
                 </div>
-                <div>
-                  <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>Sleep Quality (0-100)</label>
-                  <input 
-                    type="number" 
-                    value={logForm.quality}
-                    onChange={(e) => setLogForm({ ...logForm, quality: e.target.value })}
-                    style={{ width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--glass-border)', padding: '10px', borderRadius: '8px', color: '#fff', outline: 'none' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>Caffeine Cutoff (cups)</label>
-                  <input 
-                    type="number" 
-                    value={logForm.caffeine}
-                    onChange={(e) => setLogForm({ ...logForm, caffeine: e.target.value })}
-                    style={{ width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--glass-border)', padding: '10px', borderRadius: '8px', color: '#fff', outline: 'none' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>Stress Level</label>
-                  <select 
-                    value={logForm.stress}
-                    onChange={(e) => setLogForm({ ...logForm, stress: e.target.value })}
-                    style={{ width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--glass-border)', padding: '10px', borderRadius: '8px', color: '#fff', outline: 'none' }}
-                  >
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>Alcohol Intake (drinks)</label>
-                  <input 
-                    type="number" 
-                    value={logForm.alcohol}
-                    onChange={(e) => setLogForm({ ...logForm, alcohol: e.target.value })}
-                    style={{ width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--glass-border)', padding: '10px', borderRadius: '8px', color: '#fff', outline: 'none' }}
-                  />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                  <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>Exercised Yesterday?</label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', height: '40px' }}>
-                    <input 
-                      type="checkbox" 
-                      checked={logForm.exercise}
-                      onChange={(e) => setLogForm({ ...logForm, exercise: e.target.checked })}
-                      style={{ cursor: 'pointer', width: '18px', height: '18px', accentColor: 'var(--color-primary)' }}
-                    />
-                    <span style={{ fontSize: '13px' }}>Yes, active</span>
-                  </label>
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button type="submit" className="btn-primary" style={{ flexGrow: 1 }}>Add Log Entry</button>
+
                 <button 
-                  type="button" 
-                  className="btn-secondary" 
-                  style={{ border: '1px solid rgba(239, 68, 68, 0.4)', color: '#ef4444' }}
-                  onClick={() => {
-                    if (confirm("Are you sure you want to reset all sleep logs? This cannot be undone.")) {
-                      setSleepLogs([]);
-                    }
+                  className="btn-primary" 
+                  onClick={startTracking} 
+                  style={{
+                    width: '180px', height: '180px', borderRadius: '50%', margin: '0 auto', fontSize: '18px', fontWeight: 'bold',
+                    boxShadow: '0 0 30px var(--color-primary)'
                   }}
                 >
-                  Reset Logs
+                  <Moon size={28} />
+                  Start Tracking
                 </button>
               </div>
-            </form>
-
-            {/* Actionable Insights Panel */}
-            <div className="card glow-primary">
-              <h2 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Award size={18} style={{ color: 'var(--color-accent)' }} />
-                Actionable Correlation Insights
-              </h2>
-              <ul style={{ paddingLeft: '18px', fontSize: '12px', color: 'var(--color-text-main)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {analyticsInsights.map((insight, i) => (
-                  <li key={i} style={{ lineHeight: '1.4' }}>{insight}</li>
-                ))}
-              </ul>
-            </div>
-
-            {sleepLogs.length === 0 ? (
-              <div className="card" style={{ padding: '40px 20px', textAlign: 'center', background: 'rgba(255,255,255,0.01)', borderRadius: '12px', border: '1px dashed var(--glass-border)' }}>
-                <p style={{ color: 'var(--color-text-muted)', fontSize: '13px' }}>No sleep logs recorded yet. Add your first log above to see trend analyses.</p>
-              </div>
             ) : (
-              <>
-                {/* Charts Panel */}
-                <div className="card">
-                  <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Sleep Quality Trends</h2>
-                  <div style={{ width: '100%', height: '180px', display: 'flex', flexDirection: 'column' }}>
-                    <svg width="100%" height="140" viewBox="0 0 350 140" preserveAspectRatio="none">
-                      <defs>
-                        <linearGradient id="colorQuality" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="var(--color-accent)" stopOpacity={0.4}/>
-                          <stop offset="95%" stopColor="var(--color-accent)" stopOpacity={0}/>
-                        </linearGradient>
-                      </defs>
-                      <line x1="0" y1="30" x2="350" y2="30" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
-                      <line x1="0" y1="70" x2="350" y2="70" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
-                      <line x1="0" y1="110" x2="350" y2="110" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
-                      
-                      {sleepLogs.length > 1 && (
-                        <>
-                          <path
-                            d={`M 0,140 L ${sleepLogs.map((log, idx) => {
-                              const x = (idx / (sleepLogs.length - 1)) * 350;
-                              const y = 130 - (log.quality / 100) * 110;
-                              return `${x},${y}`;
-                            }).join(' L ')} L 350,140 Z`}
-                            fill="url(#colorQuality)"
-                          />
-                          <path
-                            d={`M ${sleepLogs.map((log, idx) => {
-                              const x = (idx / (sleepLogs.length - 1)) * 350;
-                              const y = 130 - (log.quality / 100) * 110;
-                              return `${x},${y}`;
-                            }).join(' L ')}`}
-                            fill="none"
-                            stroke="var(--color-accent)"
-                            strokeWidth="2.5"
-                          />
-                        </>
-                      )}
-                      {sleepLogs.length > 1 && sleepLogs.map((log, idx) => {
-                        const x = (idx / (sleepLogs.length - 1)) * 350;
-                        const y = 130 - (log.quality / 100) * 110;
-                        return (
-                          <circle key={idx} cx={x} cy={y} r="4" fill="#fff" stroke="var(--color-accent)" strokeWidth="2" />
-                        );
-                      })}
-                      {sleepLogs.length === 1 && (
-                        <circle cx="175" cy={130 - (sleepLogs[0].quality / 100) * 110} r="4" fill="#fff" stroke="var(--color-accent)" strokeWidth="2" />
-                      )}
-                    </svg>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', fontSize: '11px', color: 'var(--color-text-muted)' }}>
-                      {sleepLogs.map((log, idx) => (
-                        <span key={idx}>{log.date}</span>
-                      ))}
-                    </div>
+              <div className="card glow-accent" style={{ textAlign: 'center', padding: '50px 20px', background: 'rgba(5, 7, 20, 0.95)' }}>
+                <h2 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--color-accent)', animation: 'pulse 2s infinite' }}>Tracking Sleep</h2>
+                <div style={{ fontSize: '32px', fontWeight: 700, fontFamily: 'monospace', margin: '20px 0' }}>
+                  {formatElapsed(elapsedSeconds)}
+                </div>
+
+                {/* Sensor indicators */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', margin: '30px 0' }}>
+                  <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px', borderRadius: '10px', border: '1px solid var(--glass-border)' }}>
+                    <span style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>EST. SLEEP STAGE</span>
+                    <div style={{ fontSize: '16px', fontWeight: 600, color: '#fff', marginTop: '4px' }}>{currentStage}</div>
+                  </div>
+                  <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px', borderRadius: '10px', border: '1px solid var(--glass-border)' }}>
+                    <span style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>SOUND LEVEL / MOTION</span>
+                    <div style={{ fontSize: '16px', fontWeight: 600, color: '#fff', marginTop: '4px' }}>{currentDb} dB / {motionVariance}</div>
                   </div>
                 </div>
 
-                <div className="card">
-                  <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Duration vs Caffeine Intake</h2>
-                  <div style={{ width: '100%', height: '180px', display: 'flex', flexDirection: 'column' }}>
-                    <svg width="100%" height="130" viewBox="0 0 350 130" preserveAspectRatio="none">
-                      <line x1="0" y1="30" x2="350" y2="30" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
-                      <line x1="0" y1="70" x2="350" y2="70" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
-                      
-                      {sleepLogs.map((log, idx) => {
-                        const maxScale = 10;
-                        const xOffset = (idx / sleepLogs.length) * 350 + 12;
-                        const durationHeight = Math.min((log.duration / maxScale) * 100, 100);
-                        const caffeineHeight = Math.min((log.caffeine / maxScale) * 100, 100);
-                        const barWidth = 10;
+                <p style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginBottom: '30px' }}>
+                  Leave screen facing down. Alarm triggers automatically.
+                </p>
 
-                        return (
-                          <g key={idx}>
-                            <rect
-                              x={xOffset}
-                              y={120 - durationHeight}
-                              width={barWidth}
-                              height={durationHeight}
-                              fill="var(--color-primary)"
-                              rx="2"
-                            />
-                            <rect
-                              x={xOffset + barWidth + 4}
-                              y={120 - caffeineHeight}
-                              width={barWidth}
-                              height={caffeineHeight}
-                              fill="var(--color-warning)"
-                              rx="2"
-                            />
-                          </g>
-                        );
-                      })}
-                      <line x1="0" y1="120" x2="350" y2="120" stroke="rgba(255,255,255,0.1)" />
-                    </svg>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', fontSize: '11px', color: 'var(--color-text-muted)' }}>
-                      {sleepLogs.map((log, idx) => (
-                        <span key={idx} style={{ width: '40px', textAlign: 'center' }}>{log.date}</span>
-                      ))}
-                    </div>
-                    <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', marginTop: '6px', fontSize: '11px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ width: '10px', height: '10px', background: 'var(--color-primary)', borderRadius: '2px' }} />
-                        <span style={{ color: 'var(--color-text-muted)' }}>Duration (hrs)</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ width: '10px', height: '10px', background: 'var(--color-warning)', borderRadius: '2px' }} />
-                        <span style={{ color: 'var(--color-text-muted)' }}>Caffeine (cups)</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Individual Logs List */}
-                <div className="card">
-                  <h2 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px' }}>History Log Entries</h2>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '200px', overflowY: 'auto' }}>
-                    {sleepLogs.map((log, idx) => (
-                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: 'rgba(255,255,255,0.03)', borderRadius: '10px', border: '1px solid var(--glass-border)' }}>
-                        <div>
-                          <div style={{ fontSize: '13px', fontWeight: 600 }}>{log.date} Night — Quality {log.quality}%</div>
-                          <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '2px' }}>
-                            Duration: {log.duration}h | Caffeine: {log.caffeine}c | Alcohol: {log.alcohol}d | Stress: {log.stress} | Active: {log.exercise ? 'Yes' : 'No'}
-                          </div>
-                        </div>
-                        <button 
-                          onClick={() => handleDeleteLog(idx)}
-                          style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '4px' }}
-                          title="Delete entry"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
+                <button 
+                  className="btn-secondary" 
+                  onClick={stopTracking}
+                  style={{ background: '#ef4444', borderColor: '#ef4444', color: '#fff', margin: '0 auto' }}
+                >
+                  Stop and Wake Up
+                </button>
+              </div>
             )}
           </div>
         </div>
 
-        {/* --- SOUNDS TAB --- */}
-        <div style={{ display: activeTab === 'sounds' ? 'block' : 'none' }}>
-          <div>
-            <SoundMixer />
-          </div>
+        {/* 3. ANALYTICS / REPORTS TAB */}
+        <div style={{ display: activeTab === 'analytics' ? 'block' : 'none' }}>
+          <SleepAnalytics sessions={sleepSessions} onDeleteSession={handleDeleteSession} />
         </div>
 
-        {/* --- BREATHING TAB --- */}
+        {/* 4. BREATHING TAB */}
         <div style={{ display: activeTab === 'breathing' ? 'block' : 'none' }}>
           <div className="card" style={{ textAlign: 'center' }}>
             <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '6px' }}>Breathing & Relaxation Guide</h2>
-            <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '20px' }}>
-              Stabilize autonomic nervous activity with paced breath intervals
+            <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '24px' }}>
+              Stabilize autonomic nervous activities with paced breathing patterns
             </p>
 
-            {/* Select program */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '24px', textAlign: 'left' }}>
-              <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 600 }}>Select Breathing Cycle:</label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '20px', textAlign: 'left' }}>
+              <label style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Choose Breathing Program:</label>
               <select
                 value={breathingProgram}
                 onChange={(e) => {
@@ -912,35 +622,14 @@ export default function App() {
                   <option key={key} value={key}>{val.name}</option>
                 ))}
               </select>
-              <p style={{ fontSize: '11px', color: 'var(--color-accent)', fontStyle: 'italic', marginTop: '2px' }}>
-                {breathingProgramsList[breathingProgram].desc}
-              </p>
             </div>
 
-            {/* Sound toggle */}
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginBottom: '20px' }}>
               <button 
-                onClick={() => {
-                  setAudioCueActive(!audioCueActive);
-                  if (breathState !== 'Tap Start') {
-                    // Reset if running
-                    stopBreathing();
-                  }
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: audioCueActive ? 'var(--color-accent)' : 'var(--color-text-muted)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '12px',
-                  fontWeight: 600
-                }}
+                onClick={() => setAudioCueActive(!audioCueActive)}
+                style={{ background: 'none', border: 'none', color: audioCueActive ? 'var(--color-accent)' : 'var(--color-text-muted)', fontSize: '12px', cursor: 'pointer' }}
               >
-                {audioCueActive ? <Volume2 size={16} /> : <VolumeX size={16} />}
-                {audioCueActive ? "Synthesized Sound Cue On" : "Sound Cue Muted"}
+                {audioCueActive ? "Sound Cues Enabled" : "Sound Cues Muted"}
               </button>
             </div>
 
@@ -957,7 +646,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* --- ALARM TAB --- */}
+        {/* 5. SMART ALARM TAB */}
         <div style={{ display: activeTab === 'alarm' ? 'block' : 'none' }}>
           <div>
             <div className="card">
@@ -968,27 +657,23 @@ export default function App() {
                   <input 
                     type="checkbox" 
                     checked={alarmDemoMode}
-                    onChange={(e) => {
-                      setIsAlarmActive(false);
-                      setAlarmDemoMode(e.target.checked);
-                    }}
+                    onChange={(e) => setAlarmDemoMode(e.target.checked)}
                     style={{ width: '16px', height: '16px', accentColor: 'var(--color-accent)' }}
                   />
                   <div style={{ fontSize: '12px', textAlign: 'left' }}>
-                    <strong>Demo Trigger Mode (5s timer)</strong>
-                    <div style={{ color: 'var(--color-text-muted)', fontSize: '10px' }}>Immediately wake in 5 seconds to test synthesize chime</div>
+                    <strong>Demo Trigger Mode (30s tracking limit)</strong>
+                    <div style={{ color: 'var(--color-text-muted)', fontSize: '10px' }}>Alarm sounds in 30 seconds of active sleep monitoring to verify chimes</div>
                   </div>
                 </label>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '20px' }}>
                 <div>
-                  <label style={{ fontSize: '12px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '6px' }}>Alarm Wake Up Target Time</label>
+                  <label style={{ fontSize: '12px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '6px' }}>Alarm Target Time</label>
                   <input 
                     type="time" 
                     value={alarmTime}
                     onChange={(e) => setAlarmTime(e.target.value)}
-                    disabled={alarmDemoMode && isAlarmActive}
                     style={{ width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--glass-border)', padding: '12px', borderRadius: '10px', color: '#fff', fontSize: '16px', outline: 'none' }}
                   />
                 </div>
@@ -1004,7 +689,7 @@ export default function App() {
                     style={{ width: '100%' }}
                   />
                   <p style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
-                    Calculates light sleep cycles between {parseInt(alarmTime.split(':')[0]) - 1}:30 and {alarmTime}.
+                    Wakes you gently inside light sleep phase between {parseInt(alarmTime.split(':')[0]) - 1}:30 and {alarmTime}.
                   </p>
                 </div>
               </div>
@@ -1042,21 +727,12 @@ export default function App() {
                 </button>
               </div>
             )}
-            <style>{`
-              @keyframes pulse {
-                0% { box-shadow: 0 0 0 0 rgba(0, 240, 255, 0.4); }
-                70% { box-shadow: 0 0 0 10px rgba(0, 240, 255, 0); }
-                100% { box-shadow: 0 0 0 0 rgba(0, 240, 255, 0); }
-              }
-            `}</style>
           </div>
         </div>
 
-        {/* --- NOISE TAB --- */}
-        <div style={{ display: activeTab === 'noise' ? 'block' : 'none' }}>
-          <div>
-            <NoiseTracker isActive={activeTab === 'noise'} />
-          </div>
+        {/* 6. AI COACH CHAT TAB */}
+        <div style={{ display: activeTab === 'coach' ? 'block' : 'none' }}>
+          <AISleepCoach />
         </div>
 
         {/* --- BOTTOM NAVIGATION BAR --- */}
@@ -1066,12 +742,12 @@ export default function App() {
             Dashboard
           </button>
           <button className={`nav-item ${activeTab === 'tracker' ? 'active' : ''}`} onClick={() => setActiveTab('tracker')}>
-            <Activity />
-            Logs
+            <Moon />
+            Sleep Monitor
           </button>
-          <button className={`nav-item ${activeTab === 'sounds' ? 'active' : ''}`} onClick={() => setActiveTab('sounds')}>
-            <Music />
-            Sounds
+          <button className={`nav-item ${activeTab === 'analytics' ? 'active' : ''}`} onClick={() => setActiveTab('analytics')}>
+            <TrendingUp />
+            Trends
           </button>
           <button className={`nav-item ${activeTab === 'breathing' ? 'active' : ''}`} onClick={() => setActiveTab('breathing')}>
             <Wind />
@@ -1081,9 +757,9 @@ export default function App() {
             <Bell />
             Alarm
           </button>
-          <button className={`nav-item ${activeTab === 'noise' ? 'active' : ''}`} onClick={() => setActiveTab('noise')}>
-            <Mic />
-            Noise
+          <button className={`nav-item ${activeTab === 'coach' ? 'active' : ''}`} onClick={() => setActiveTab('coach')}>
+            <Sparkles />
+            Coach
           </button>
         </nav>
       </div>
