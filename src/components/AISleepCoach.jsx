@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Send, Mic, MicOff, Key, Sparkles, Wand2 } from 'lucide-react';
+import { Send, Mic, MicOff, Key, Sparkles, Wand2, Download, Trash } from 'lucide-react';
 
 export default function AISleepCoach() {
-  const [messages, setMessages] = useState([
-    { role: 'ai', text: "Hello! I am your DeepSleep AI Engine. Ask me about your sleep, or tap the microphone to dictate your Dream Journal for translation and parsing." }
-  ]);
+  const [messages, setMessages] = useState(() => {
+    const saved = localStorage.getItem('deepsleep_chat_history');
+    return saved ? JSON.parse(saved) : [
+      { role: 'ai', text: "Hello! I am your DeepSleep AI Engine. Ask me about your sleep, or tap the microphone to dictate your Dream Journal for translation and parsing." }
+    ];
+  });
   const [inputText, setInputText] = useState('');
   const [apiKey, setApiKey] = useState(localStorage.getItem('gemini_api_key') || '');
   const [showKeyInput, setShowKeyInput] = useState(!localStorage.getItem('gemini_api_key'));
@@ -13,6 +16,11 @@ export default function AISleepCoach() {
 
   const chatEndRef = useRef(null);
   const recognitionRef = useRef(null);
+
+  // Persist chat messages
+  useEffect(() => {
+    localStorage.setItem('deepsleep_chat_history', JSON.stringify(messages));
+  }, [messages]);
 
   // Initialize Web Speech API for voice transcribing
   useEffect(() => {
@@ -113,7 +121,7 @@ export default function AISleepCoach() {
         
         if (text.includes('coffee') || text.includes('caffeine')) {
           reply += "Consuming caffeine within 8-10 hours of sleep blocks adenosine receptors. Try implementing a cutoff at 12:00 PM.";
-        } else if (text.includes('dream')) {
+        } else if (text.includes('dream') || text.includes('dreamt')) {
           reply += "Analyzing dream patterns... This dream suggests your subconscious is processing emotional experiences. Try recording your waking mood correlation.";
         } else if (text.includes('wake') || text.includes('alarm')) {
           reply += "Waking up during light sleep stages prevents sleep inertia. Use the Smart Alarm tab to simulate light sleep triggers.";
@@ -127,6 +135,25 @@ export default function AISleepCoach() {
       }, 800);
     }
     setIsLoading(false);
+  };
+
+  const exportChat = () => {
+    const text = messages.map(msg => `[${msg.role.toUpperCase()}]: ${msg.text}\n\n`).join('');
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `deepsleep_journal_${new Date().toISOString().split('T')[0]}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const clearChat = () => {
+    if (confirm("Are you sure you want to clear your AI conversation and dream journal transcript?")) {
+      setMessages([
+        { role: 'ai', text: "Hello! I am your DeepSleep AI Engine. Ask me about your sleep, or tap the microphone to dictate your Dream Journal for translation and parsing." }
+      ]);
+    }
   };
 
   useEffect(() => {
@@ -143,13 +170,29 @@ export default function AISleepCoach() {
           </h2>
           <p style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Gemini-powered sleep doctor and transcriber</p>
         </div>
-        <button 
-          onClick={() => setShowKeyInput(!showKeyInput)}
-          style={{ background: 'none', border: 'none', color: apiKey ? 'var(--color-accent)' : 'var(--color-text-muted)', cursor: 'pointer' }}
-          title="Configure API Key"
-        >
-          <Key size={18} />
-        </button>
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <button 
+            onClick={exportChat}
+            style={{ background: 'none', border: 'none', color: 'var(--color-text-muted)', cursor: 'pointer' }}
+            title="Export Dream Journal"
+          >
+            <Download size={18} />
+          </button>
+          <button 
+            onClick={clearChat}
+            style={{ background: 'none', border: 'none', color: 'var(--color-text-muted)', cursor: 'pointer' }}
+            title="Clear Chat Logs"
+          >
+            <Trash size={18} />
+          </button>
+          <button 
+            onClick={() => setShowKeyInput(!showKeyInput)}
+            style={{ background: 'none', border: 'none', color: apiKey ? 'var(--color-accent)' : 'var(--color-text-muted)', cursor: 'pointer' }}
+            title="Configure API Key"
+          >
+            <Key size={18} />
+          </button>
+        </div>
       </div>
 
       {showKeyInput && (
@@ -196,7 +239,7 @@ export default function AISleepCoach() {
               borderRadius: '12px',
               width: '46px',
               display: 'flex',
-              align: 'center',
+              alignItems: 'center',
               justifyContent: 'center',
               cursor: 'pointer',
               color: isRecording ? '#ef4444' : 'var(--color-text-main)',
