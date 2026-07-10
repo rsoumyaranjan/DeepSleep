@@ -21,7 +21,8 @@ import {
   VolumeX,
   Play,
   Pause,
-  Info
+  Info,
+  CheckCircle
 } from 'lucide-react';
 
 import SleepAnalytics from './components/SleepAnalytics';
