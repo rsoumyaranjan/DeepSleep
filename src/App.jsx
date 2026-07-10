@@ -39,10 +39,15 @@ import NoiseTracker from './components/NoiseTracker';
 import AISleepCoach from './components/AISleepCoach';
 import SleepSessionReport from './components/SleepSessionReport';
 import SleepGoalTimelineSelector from './components/SleepGoalTimelineSelector';
+import Onboarding from './components/Onboarding';
+import Paywall from './components/Paywall';
 import { SleepDetector } from './utils/SleepDetector';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [showOnboarding, setShowOnboarding] = useState(() => !localStorage.getItem('has_completed_onboarding'));
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [isPremium, setIsPremium] = useState(() => localStorage.getItem('deepsleep_premium_unlocked') === 'true');
   
   // Sleep sessions history (from sensor tracking)
   const [sleepSessions, setSleepSessions] = useState(() => {
@@ -302,27 +307,62 @@ export default function App() {
     if (alarmIntervalRef.current) return;
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     alarmAudioCtxRef.current = ctx;
-    const notes = [261.63, 329.63, 392.00, 523.25];
-    let noteIdx = 0;
-    const playNextNote = () => {
+
+    // Premium chord progression mapping (Cmaj7 -> Fmaj7 -> G6)
+    const chords = [
+      [261.63, 329.63, 392.00, 493.88], // Cmaj7
+      [349.23, 440.00, 523.25, 659.25], // Fmaj7
+      [392.00, 493.88, 587.33, 739.99]  // G6
+    ];
+    let chordIdx = 0;
+    let alarmVolumeFade = 0.05; // Starting soft
+
+    const playNextChord = () => {
       if (ctx.state === 'suspended') {
         ctx.resume();
       }
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(notes[noteIdx], ctx.currentTime);
-      gain.gain.setValueAtTime(0, ctx.currentTime);
-      gain.gain.linearRampToValueAtTime(0.25, ctx.currentTime + 0.15);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.4);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 1.5);
-      noteIdx = (noteIdx + 1) % notes.length;
+      const now = ctx.currentTime;
+      // Exponential volume ramp up to prevent shock wakeup
+      alarmVolumeFade = Math.min(0.4, alarmVolumeFade * 1.15);
+
+      const activeChord = isPremium ? chords[chordIdx] : [chords[0][0], chords[0][1]]; // Basic simple notes if free
+
+      activeChord.forEach((freq) => {
+        // Double-oscillator synthesis for rich tone structure
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+
+        osc1.type = 'sine';
+        osc2.type = 'triangle';
+
+        osc1.frequency.setValueAtTime(freq, now);
+        osc2.frequency.setValueAtTime(freq + (isPremium ? 1.5 : 0), now); // Detune oscillator for chorus thickness
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(isPremium ? 800 : 1500, now);
+
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(alarmVolumeFade * 0.25, now + 0.5);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + 3);
+        osc2.stop(now + 3);
+      });
+
+      chordIdx = (chordIdx + 1) % chords.length;
     };
-    playNextNote();
-    alarmIntervalRef.current = setInterval(playNextNote, 900);
+
+    playNextChord();
+    alarmIntervalRef.current = setInterval(playNextChord, 2500);
   };
 
   const stopAlarmSound = () => {
@@ -656,9 +696,23 @@ export default function App() {
               <div className="subtitle">AI Sleep OS</div>
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'var(--glass-bg)', padding: '6px 12px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-            <Smile size={14} style={{ color: 'var(--color-accent)' }} />
-            <span style={{ fontSize: '11px', fontWeight: 600 }}>{chronotype} Pattern</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'var(--glass-bg)', padding: '6px 12px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
+              <Smile size={14} style={{ color: 'var(--color-accent)' }} />
+              <span style={{ fontSize: '11px', fontWeight: 600 }}>{chronotype} Pattern</span>
+            </div>
+            {isPremium ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'rgba(212, 175, 55, 0.15)', border: '1px solid gold', padding: '6px 12px', borderRadius: '12px', color: 'gold', fontSize: '11px', fontWeight: 'bold' }}>
+                <Award size={12} /> Premium
+              </div>
+            ) : (
+              <button 
+                onClick={() => setShowPaywall(true)}
+                style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'linear-gradient(90deg, var(--color-primary), var(--color-accent))', border: 'none', padding: '6px 12px', borderRadius: '12px', color: '#fff', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 0 10px rgba(138,43,226,0.3)', fontFamily: 'inherit' }}
+              >
+                Go Premium
+              </button>
+            )}
           </div>
         </header>
 
@@ -1092,6 +1146,27 @@ export default function App() {
           <SleepSessionReport 
             session={selectedSessionReport} 
             onClose={() => setSelectedSessionReport(null)} 
+          />
+        )}
+
+        {/* Onboarding Flow Overlay Modal */}
+        {showOnboarding && (
+          <Onboarding 
+            onComplete={(selections) => {
+              setShowOnboarding(false);
+              setChronotype(selections.chronotype);
+              setAlarmTime(selections.sleepGoal === '8.0' ? '07:00' : '08:00');
+            }}
+          />
+        )}
+
+        {/* Premium Upgrade Paywall Modal */}
+        {showPaywall && (
+          <Paywall 
+            onClose={() => {
+              setShowPaywall(false);
+              setIsPremium(localStorage.getItem('deepsleep_premium_unlocked') === 'true');
+            }}
           />
         )}
       </div>

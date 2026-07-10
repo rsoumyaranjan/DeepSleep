@@ -205,8 +205,17 @@ export class SleepDetector {
       ? Math.round(this.timeline.reduce((a, b) => a + b.confidence, 0) / this.timeline.length)
       : 85;
 
-    const sleepLatency = Math.round(Math.max(2, Math.min(45, (this.movementCount * 0.8) + 4)));
-    const sleepFragmentation = Math.round(Math.max(5, Math.min(95, (this.movementCount * 1.5) + (awakeTime * 2))));
+    // Find actual latency in minutes (count awake intervals before first sleep stage)
+    let awakeIntervalsBeforeSleep = 0;
+    for (let i = 0; i < this.timeline.length; i++) {
+      if (this.timeline[i].stage === 'Awake') {
+        awakeIntervalsBeforeSleep++;
+      } else {
+        break;
+      }
+    }
+    const sleepLatency = Math.round(Math.max(2, Math.min(60, (awakeIntervalsBeforeSleep * 10) / 60)));
+    const sleepFragmentation = Math.round(Math.max(5, Math.min(95, (this.movementCount * 1.2) + (awakeTime * 2.5))));
 
     return {
       id: Date.now().toString(),
