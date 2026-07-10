@@ -84,12 +84,16 @@ export default function AISleepCoach() {
     let sessionsSummary = '';
     try {
       const sessions = JSON.parse(sessionsRaw);
-      if (sessions.length > 0) {
-        const avgDur = (sessions.reduce((a, b) => a + b.duration, 0) / sessions.length).toFixed(1);
-        const avgScore = Math.round(sessions.reduce((a, b) => a + b.quality, 0) / sessions.length);
-        const avgEff = Math.round(sessions.reduce((a, b) => a + b.efficiency, 0) / sessions.length);
-        const totalSnores = sessions.reduce((a, b) => a + (b.snoreCount || 0), 0);
-        sessionsSummary = `User Sleep Context: Calculated from ${sessions.length} nights. Average Sleep Duration: ${avgDur}h, Average Sleep Score: ${avgScore}%, Sleep Efficiency: ${avgEff}%. Total snoring events detected: ${totalSnores}. Deep sleep percentage: ${sessions[sessions.length-1]?.deepPct || 25}%.`;
+      const validSessions = Array.isArray(sessions) 
+        ? sessions.filter(s => s && typeof s.duration === 'number' && typeof s.quality === 'number') 
+        : [];
+
+      if (validSessions.length > 0) {
+        const avgDur = (validSessions.reduce((a, b) => a + b.duration, 0) / validSessions.length).toFixed(1);
+        const avgScore = Math.round(validSessions.reduce((a, b) => a + b.quality, 0) / validSessions.length);
+        const avgEff = Math.round(validSessions.reduce((a, b) => a + (b.efficiency || 80), 0) / validSessions.length);
+        const totalSnores = validSessions.reduce((a, b) => a + (b.snoreCount || 0), 0);
+        sessionsSummary = `User Sleep Context: Calculated from ${validSessions.length} nights. Average Sleep Duration: ${avgDur}h, Average Sleep Score: ${avgScore}%, Sleep Efficiency: ${avgEff}%. Total snoring events detected: ${totalSnores}. Deep sleep percentage: ${validSessions[validSessions.length-1]?.deepPct || 25}%.`;
       } else {
         sessionsSummary = 'User has not tracked any active sleep sessions yet.';
       }

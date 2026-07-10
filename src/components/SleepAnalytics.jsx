@@ -14,16 +14,27 @@ export default function SleepAnalytics({ sessions = [], onDeleteSession }) {
     );
   }
 
-  // Filter sessions by timeframe
   const filteredSessions = timeframe === 'weekly' 
     ? sessions.slice(-7) 
     : sessions.slice(-30);
 
+  const validSessions = filteredSessions.filter(s => s && typeof s.quality === 'number' && typeof s.duration === 'number');
+
+  if (validSessions.length === 0) {
+    return (
+      <div className="card" style={{ padding: '40px 20px', textAlign: 'center', background: 'rgba(255,255,255,0.01)', borderRadius: '12px', border: '1px dashed var(--glass-border)' }}>
+        <p style={{ color: 'var(--color-text-muted)', fontSize: '13px' }}>
+          No sleep sessions recorded yet. Start tracking sleep to view detailed analytics.
+        </p>
+      </div>
+    );
+  }
+
   // Aggregated calculations
-  const avgQuality = Math.round(filteredSessions.reduce((acc, s) => acc + s.quality, 0) / filteredSessions.length);
-  const avgDuration = (filteredSessions.reduce((acc, s) => acc + s.duration, 0) / filteredSessions.length).toFixed(1);
-  const avgEfficiency = Math.round(filteredSessions.reduce((acc, s) => acc + s.efficiency, 0) / filteredSessions.length);
-  const totalSnores = filteredSessions.reduce((acc, s) => acc + (s.snoreCount || 0), 0);
+  const avgQuality = Math.round(validSessions.reduce((acc, s) => acc + s.quality, 0) / validSessions.length);
+  const avgDuration = (validSessions.reduce((acc, s) => acc + s.duration, 0) / validSessions.length).toFixed(1);
+  const avgEfficiency = Math.round(validSessions.reduce((acc, s) => acc + (s.efficiency || 80), 0) / validSessions.length);
+  const totalSnores = validSessions.reduce((acc, s) => acc + (s.snoreCount || 0), 0);
 
   // Generate automated trend text
   const getTrendReport = () => {
