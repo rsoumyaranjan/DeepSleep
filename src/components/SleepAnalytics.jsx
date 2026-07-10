@@ -83,18 +83,26 @@ export default function SleepAnalytics({ sessions = [], onDeleteSession, onViewS
       </div>
 
       {/* General Metrics Row */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
-        <div className="card" style={{ padding: '14px 10px', textAlign: 'center', margin: 0 }}>
-          <span style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>AVG SCORE</span>
-          <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--color-accent)', marginTop: '4px' }}>{avgQuality}%</div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+        <div className="luxury-metric-card" style={{ textAlign: 'center' }}>
+          <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', display: 'block', textTransform: 'uppercase' }}>AVG QUALITY</span>
+          <strong style={{ fontSize: '20px', color: 'var(--color-accent)', display: 'block', marginTop: '4px' }}>{avgQuality}%</strong>
         </div>
-        <div className="card" style={{ padding: '14px 10px', textAlign: 'center', margin: 0 }}>
-          <span style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>AVG DURATION</span>
-          <div style={{ fontSize: '20px', fontWeight: 700, color: '#fff', marginTop: '4px' }}>{avgDuration}h</div>
+        <div className="luxury-metric-card" style={{ textAlign: 'center' }}>
+          <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', display: 'block', textTransform: 'uppercase' }}>AVG DURATION</span>
+          <strong style={{ fontSize: '20px', color: '#fff', display: 'block', marginTop: '4px' }}>{avgDuration}h</strong>
         </div>
-        <div className="card" style={{ padding: '14px 10px', textAlign: 'center', margin: 0 }}>
-          <span style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>AVG EFFICIENCY</span>
-          <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--color-primary)', marginTop: '4px' }}>{avgEfficiency}%</div>
+        <div className="luxury-metric-card" style={{ textAlign: 'center' }}>
+          <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', display: 'block', textTransform: 'uppercase' }}>AVG LATENCY</span>
+          <strong style={{ fontSize: '20px', color: 'var(--color-primary)', display: 'block', marginTop: '4px' }}>
+            {validSessions.length ? Math.round(validSessions.reduce((a, b) => a + (b.sleepLatency || 12), 0) / validSessions.length) : 12}m
+          </strong>
+        </div>
+        <div className="luxury-metric-card" style={{ textAlign: 'center' }}>
+          <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', display: 'block', textTransform: 'uppercase' }}>AVG FRAGMENTATION</span>
+          <strong style={{ fontSize: '20px', color: 'var(--color-warning-glow)', display: 'block', marginTop: '4px' }}>
+            {validSessions.length ? Math.round(validSessions.reduce((a, b) => a + (b.sleepFragmentation || 20), 0) / validSessions.length) : 20}%
+          </strong>
         </div>
       </div>
 

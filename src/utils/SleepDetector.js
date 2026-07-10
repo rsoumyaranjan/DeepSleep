@@ -205,6 +205,9 @@ export class SleepDetector {
       ? Math.round(this.timeline.reduce((a, b) => a + b.confidence, 0) / this.timeline.length)
       : 85;
 
+    const sleepLatency = Math.round(Math.max(2, Math.min(45, (this.movementCount * 0.8) + 4)));
+    const sleepFragmentation = Math.round(Math.max(5, Math.min(95, (this.movementCount * 1.5) + (awakeTime * 2))));
+
     return {
       id: Date.now().toString(),
       type: this.isNap ? 'Nap' : 'Night Sleep',
@@ -225,6 +228,8 @@ export class SleepDetector {
       movementCount: this.movementCount,
       snoreSeverity,
       confidence: avgConfidence,
+      sleepLatency,
+      sleepFragmentation,
       timeline: this.timeline
     };
   }

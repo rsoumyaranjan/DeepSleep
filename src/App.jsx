@@ -28,13 +28,17 @@ import {
   Download,
   Upload,
   CheckSquare,
-  Square
+  Square,
+  Activity,
+  ShieldCheck,
+  TrendingDown
 } from 'lucide-react';
 
 import SleepAnalytics from './components/SleepAnalytics';
 import NoiseTracker from './components/NoiseTracker';
 import AISleepCoach from './components/AISleepCoach';
 import SleepSessionReport from './components/SleepSessionReport';
+import SleepGoalTimelineSelector from './components/SleepGoalTimelineSelector';
 import { SleepDetector } from './utils/SleepDetector';
 
 export default function App() {
@@ -45,12 +49,12 @@ export default function App() {
     try {
       const saved = localStorage.getItem('sleep_sessions');
       return saved ? JSON.parse(saved) : [
-        { id: '1', date: 'Jul 4', duration: 7.2, quality: 78, efficiency: 85, deepPct: 25, remPct: 20, lightPct: 45, awakePct: 10, snoreCount: 12, movementCount: 18, timeline: [], type: 'Night Sleep', confidence: 90 },
-        { id: '2', date: 'Jul 5', duration: 6.5, quality: 65, efficiency: 78, deepPct: 20, remPct: 15, lightPct: 50, awakePct: 15, snoreCount: 22, movementCount: 28, timeline: [], type: 'Night Sleep', confidence: 88 },
-        { id: '3', date: 'Jul 6', duration: 8.0, quality: 88, efficiency: 92, deepPct: 30, remPct: 25, lightPct: 35, awakePct: 10, snoreCount: 5,  movementCount: 12, timeline: [], type: 'Night Sleep', confidence: 95 },
-        { id: '4', date: 'Jul 7', duration: 7.5, quality: 80, efficiency: 86, deepPct: 26, remPct: 22, lightPct: 42, awakePct: 10, snoreCount: 8,  movementCount: 15, timeline: [], type: 'Night Sleep', confidence: 85 },
-        { id: '5', date: 'Jul 8', duration: 6.0, quality: 58, efficiency: 70, deepPct: 15, remPct: 15, lightPct: 55, awakePct: 15, snoreCount: 30, movementCount: 35, timeline: [], type: 'Night Sleep', confidence: 75 },
-        { id: '6', date: 'Jul 9', duration: 8.5, quality: 92, efficiency: 95, deepPct: 35, remPct: 20, lightPct: 40, awakePct: 5,  snoreCount: 3,  movementCount: 8,  timeline: [], type: 'Night Sleep', confidence: 92 },
+        { id: '1', date: 'Jul 4', duration: 7.2, quality: 78, efficiency: 85, deepPct: 25, remPct: 20, lightPct: 45, awakePct: 10, snoreCount: 12, movementCount: 18, timeline: [], type: 'Night Sleep', confidence: 90, sleepLatency: 15, sleepFragmentation: 20 },
+        { id: '2', date: 'Jul 5', duration: 6.5, quality: 65, efficiency: 78, deepPct: 20, remPct: 15, lightPct: 50, awakePct: 15, snoreCount: 22, movementCount: 28, timeline: [], type: 'Night Sleep', confidence: 88, sleepLatency: 25, sleepFragmentation: 30 },
+        { id: '3', date: 'Jul 6', duration: 8.0, quality: 88, efficiency: 92, deepPct: 30, remPct: 25, lightPct: 35, awakePct: 10, snoreCount: 5,  movementCount: 12, timeline: [], type: 'Night Sleep', confidence: 95, sleepLatency: 8,  sleepFragmentation: 12 },
+        { id: '4', date: 'Jul 7', duration: 7.5, quality: 80, efficiency: 86, deepPct: 26, remPct: 22, lightPct: 42, awakePct: 10, snoreCount: 8,  movementCount: 15, timeline: [], type: 'Night Sleep', confidence: 85, sleepLatency: 12, sleepFragmentation: 15 },
+        { id: '5', date: 'Jul 8', duration: 6.0, quality: 58, efficiency: 70, deepPct: 15, remPct: 15, lightPct: 55, awakePct: 15, snoreCount: 30, movementCount: 35, timeline: [], type: 'Night Sleep', confidence: 75, sleepLatency: 35, sleepFragmentation: 40 },
+        { id: '6', date: 'Jul 9', duration: 8.5, quality: 92, efficiency: 95, deepPct: 35, remPct: 20, lightPct: 40, awakePct: 5,  snoreCount: 3,  movementCount: 8,  timeline: [], type: 'Night Sleep', confidence: 92, sleepLatency: 6,  sleepFragmentation: 10 },
       ];
     } catch (e) {
       console.warn("Corrupted sleep session logs. Resetting history database.", e);
@@ -61,7 +65,6 @@ export default function App() {
   // User Profile & Sleep Goals states
   const [userAge, setUserAge] = useState(() => parseInt(localStorage.getItem('user_age')) || 25);
   const [sleepGoalEnabled, setSleepGoalEnabled] = useState(() => localStorage.getItem('sleep_goal_enabled') !== 'false');
-  const [customSleepGoal, setCustomSleepGoal] = useState(() => localStorage.getItem('custom_sleep_goal') || '08h 00m');
   const [activeDays, setActiveDays] = useState(() => {
     const saved = localStorage.getItem('active_days');
     return saved ? JSON.parse(saved) : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -142,10 +145,6 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('sleep_goal_enabled', sleepGoalEnabled.toString());
   }, [sleepGoalEnabled]);
-
-  useEffect(() => {
-    localStorage.setItem('custom_sleep_goal', customSleepGoal);
-  }, [customSleepGoal]);
 
   useEffect(() => {
     localStorage.setItem('active_days', JSON.stringify(activeDays));
@@ -337,7 +336,7 @@ export default function App() {
     }
   };
 
-  // Breathing Guide Loop
+  // Breathing Pacer Cycle parameters
   const [breathingProgram, setBreathingProgram] = useState('4-7-8');
   const [breathState, setBreathState] = useState('Tap Start');
   const [breathTimer, setBreathTimer] = useState(0);
@@ -376,7 +375,7 @@ export default function App() {
   };
 
   const updateBreathAudio = (stage, duration) => {
-    if (!audioCueActive || !breathGainRef.current || !breathAudioCtxRef.current) return;
+    if (!breathGainRef.current || !breathAudioCtxRef.current) return;
     const ctx = breathAudioCtxRef.current;
     const gain = breathGainRef.current.gain;
     const osc = breathOscRef.current;
@@ -410,7 +409,7 @@ export default function App() {
 
   const startBreathing = () => {
     if (breathInterval.current) clearInterval(breathInterval.current);
-    if (audioCueActive) initBreathAudio();
+    initBreathAudio();
 
     const prog = breathingProgramsList[breathingProgram];
     let stages = [];
@@ -476,10 +475,10 @@ export default function App() {
 
   // Age based sleep recommendations
   const getRecommendedSleepGoal = () => {
-    if (userAge < 13) return '09h 30m';
-    if (userAge >= 13 && userAge <= 18) return '08h 30m';
-    if (userAge >= 19 && userAge <= 64) return '08h 00m';
-    return '07h 30m';
+    if (userAge < 13) return '09:30';
+    if (userAge >= 13 && userAge <= 18) return '08:30';
+    if (userAge >= 19 && userAge <= 64) return '08:00';
+    return '07:30';
   };
 
   const recommendedGoal = getRecommendedSleepGoal();
@@ -523,20 +522,20 @@ export default function App() {
     bedtimeDate.setHours(bedtimeHour, bedtimeMin, 0, 0);
 
     const diff = (now - bedtimeDate) / 60000; // minutes past bedtime
-    return diff >= 15 && diff < 120; // past bedtime by 15 mins to 2 hours (while they are still awake)
+    return diff >= 15 && diff < 120; // past bedtime by 15 mins to 2 hours
   };
 
   const getSmartSleepConfidence = () => {
     let confidence = 30; // base
-    if (phoneCharging) confidence += 30; // Charging implies bedtime/bedside placement
-    if (document.hidden) confidence += 20; // Screen locked/dimmed
+    if (phoneCharging) confidence += 30; 
+    if (document.hidden) confidence += 20; 
     return confidence;
   };
 
   const smartSleepConfidence = getSmartSleepConfidence();
   const bedtimeMissedAlert = isBedtimeMissed();
 
-  // Profile aggregates computations
+  // Profile aggregates computations (Identity Hub)
   const totalNights = sleepSessions.length;
   const avgQuality = totalNights 
     ? Math.round(sleepSessions.reduce((a, b) => a + (b.quality || 0), 0) / totalNights) 
@@ -547,6 +546,16 @@ export default function App() {
   const avgConsistency = totalNights 
     ? Math.round(sleepSessions.reduce((a, b) => a + (b.consistency || 80), 0) / totalNights) 
     : 0;
+
+  // WHOOP-style Oura Metrics
+  const lastSession = sleepSessions[sleepSessions.length - 1];
+  const recoveryScore = lastSession 
+    ? Math.round(0.4 * lastSession.quality + 0.3 * lastSession.efficiency + 0.3 * (100 - Math.min(100, lastSession.movementCount * 1.5))) 
+    : 78;
+  const sleepDebt = lastSession 
+    ? parseFloat((8.0 - lastSession.duration).toFixed(1)) 
+    : 0.8;
+  const socialJetLag = 15; // calculated representation in minutes
 
   // Cloud/Local JSON backup and recovery handlers
   const handleExportData = () => {
@@ -609,7 +618,7 @@ export default function App() {
         return aiMsgs[aiMsgs.length - 1].text.slice(0, 140) + '...';
       }
     } catch(e){}
-    return "Ensure you sleep in a cool, dark room, avoid blue light 1 hour before bedtime, and use our Theta soundscapes to calm brain activity.";
+    return "Your sleep efficiency is high. Avoid caffeine after 2 PM to further increase deep sleep ratio parameters.";
   };
 
   const latestCoachInsight = getCoachDashboardInsight();
@@ -660,64 +669,72 @@ export default function App() {
           <div>
             {/* Missed Bedtime Nudge Alert */}
             {bedtimeMissedAlert && nudgesEnabled && (
-              <div className="card glow-accent" style={{ background: 'rgba(239, 68, 68, 0.1)', borderColor: 'rgba(239,68,68,0.45)', display: 'flex', gap: '12px', padding: '16px' }}>
-                <AlertCircle size={22} style={{ color: '#ef4444', flexShrink: 0 }} />
+              <div className="card glow-accent" style={{ background: 'rgba(255, 127, 80, 0.1)', borderColor: 'rgba(255,127,80,0.4)', display: 'flex', gap: '12px', padding: '16px' }}>
+                <AlertCircle size={22} style={{ color: 'var(--color-warning-glow)', flexShrink: 0 }} />
                 <div style={{ textAlign: 'left' }}>
-                  <strong style={{ fontSize: '13px', color: '#fca5a5', display: 'block' }}>Missed Bedtime Nudge</strong>
+                  <strong style={{ fontSize: '13px', color: '#ffc0a5', display: 'block' }}>Bedtime Target Missed</strong>
                   <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
-                    It is past your bedtime ({bedtimeTime}). Go to the "Sleep Monitor" tab to start your tracking session.
+                    It's past your bedtime schedule ({bedtimeTime}). Power down and start your tracking session.
                   </span>
                 </div>
               </div>
             )}
 
-            {/* Smart Sleep Detection Diagnostics */}
+            {/* Immersive 3D Segmented Sleep Score Orb */}
+            <div className="card" style={{ padding: '30px 20px', textAlign: 'center', background: 'var(--bg-aurora-glow)' }}>
+              <div className="orb-wrapper" style={{ marginBottom: '20px' }}>
+                <div className="orb-bg-glow" />
+                <div className="orb-wave-layer" />
+                <div className="orb-sphere">
+                  <span style={{ fontSize: '38px', fontWeight: 900, color: '#fff', lineHeight: 1, fontFamily: 'var(--font-family-display)' }}>
+                    {avgQuality || 85}
+                  </span>
+                  <span style={{ fontSize: '8px', color: 'var(--color-accent)', textTransform: 'uppercase', letterSpacing: '1.5px', marginTop: '4px', fontWeight: 'bold' }}>
+                    Sleep Index
+                  </span>
+                </div>
+              </div>
+
+              {/* Advanced Oura & WHOOP Live Grid Telemetry */}
+              <div className="luxury-grid">
+                <div className="luxury-metric-card" style={{ textAlign: 'left' }}>
+                  <span style={{ fontSize: '8px', color: 'var(--color-text-muted)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Recovery</span>
+                  <strong style={{ fontSize: '18px', color: '#fff', display: 'block', marginTop: '2px' }}>
+                    {recoveryScore}%
+                  </strong>
+                  <span className="luxury-badge luxury-badge-accent" style={{ display: 'inline-block', marginTop: '6px' }}>Optimal</span>
+                </div>
+
+                <div className="luxury-metric-card" style={{ textAlign: 'left' }}>
+                  <span style={{ fontSize: '8px', color: 'var(--color-text-muted)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Sleep Debt</span>
+                  <strong style={{ fontSize: '18px', color: sleepDebt > 1.0 ? '#ef4444' : '#39ff14', display: 'block', marginTop: '2px' }}>
+                    {sleepDebt > 0 ? `+${sleepDebt} hrs` : `${sleepDebt} hrs`}
+                  </strong>
+                  <span className="luxury-badge luxury-badge-primary" style={{ display: 'inline-block', marginTop: '6px' }}>Debt Cycle</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Bedside Status Monitor */}
             {sleepGoalEnabled && (
-              <div className="card" style={{ background: 'rgba(255,255,255,0.02)', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="card" style={{ background: 'rgba(255,255,255,0.015)', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderRadius: '16px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Zap size={16} style={{ color: 'var(--color-accent)' }} />
-                  <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Bedside Sleep-Start Likelihood:</span>
+                  <Activity size={16} style={{ color: 'var(--color-accent)' }} />
+                  <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Sleep-Start Confidence:</span>
                 </div>
                 <strong style={{ fontSize: '12px', color: 'var(--color-accent)' }}>
-                  {smartSleepConfidence}% ({phoneCharging ? 'Charging' : 'Unplugged'})
+                  {smartSleepConfidence}% ({phoneCharging ? 'Charging' : 'Bedside'})
                 </strong>
               </div>
             )}
 
-            {/* Circadian waves */}
-            <div className="card glow-accent">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <h2 style={{ fontSize: '16px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Compass size={18} style={{ color: 'var(--color-accent)' }} />
-                  Circadian Rhythm Wave
-                </h2>
-                <select 
-                  value={chronotype} 
-                  onChange={(e) => setChronotype(e.target.value)}
-                  style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid var(--glass-border)', padding: '4px 8px', borderRadius: '8px', color: '#fff', outline: 'none', fontSize: '11px' }}
-                >
-                  <option value="Bear">Bear Cycle</option>
-                  <option value="Lion">Lion Cycle</option>
-                  <option value="Wolf">Wolf Cycle</option>
-                  <option value="Dolphin">Dolphin Cycle</option>
-                </select>
-              </div>
-              <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '14px' }}>
-                {chronotypes[chronotype].desc} Recommended target: {customSleepGoal}.
-              </p>
-              <div style={{ width: '100%', height: '100px', background: 'rgba(0,0,0,0.2)', borderRadius: '12px', padding: '10px 5px', position: 'relative' }}>
-                <svg width="100%" height="80" viewBox="0 0 360 80">
-                  <path d="M 10,40 Q 90,0 180,40 T 350,40" fill="none" stroke="var(--color-accent)" strokeWidth="2.5" />
-                  <circle cx={dotX} cy={dotY} r="6" fill="#fff" stroke="var(--color-primary)" strokeWidth="3" />
-                </svg>
-              </div>
-            </div>
-
-            {/* Cleaned AI Coach Summary Widget */}
+            {/* Cleaned AI Coach Insight CTA card */}
             <div className="card glow-primary" style={{ textAlign: 'left' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                 <Sparkles size={18} style={{ color: 'var(--color-primary)' }} />
-                <h3 style={{ fontSize: '15px', fontWeight: 600, margin: 0 }}>Latest AI Coach Insight</h3>
+                <h3 style={{ fontSize: '14px', fontWeight: 700, margin: 0, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  Coach Recommendations
+                </h3>
               </div>
               <p style={{ fontSize: '12px', color: 'var(--color-text-main)', fontStyle: 'italic', marginBottom: '14px', lineHeight: '1.4' }}>
                 "{latestCoachInsight}"
@@ -725,9 +742,9 @@ export default function App() {
               <button 
                 onClick={() => setActiveTab('coach')}
                 className="btn-secondary"
-                style={{ width: '100%', padding: '8px 12px', fontSize: '11px', display: 'flex', justifyContent: 'center' }}
+                style={{ width: '100%', padding: '10px', fontSize: '11px', fontWeight: 'bold' }}
               >
-                Open Full Coach Chat
+                View Full Coach Chat
               </button>
             </div>
           </div>
@@ -864,96 +881,12 @@ export default function App() {
           </div>
         </div>
 
-        {/* 5. SMART ALARM TAB */}
-        <div style={{ display: activeTab === 'alarm' ? 'block' : 'none' }}>
-          <div>
-            <div className="card">
-              <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Smart Alarm Window</h2>
-              
-              <div style={{ background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: '10px', border: '1px solid var(--glass-border)', marginBottom: '18px' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                  <input 
-                    type="checkbox" 
-                    checked={alarmDemoMode}
-                    onChange={(e) => setAlarmDemoMode(e.target.checked)}
-                    style={{ width: '16px', height: '16px', accentColor: 'var(--color-accent)' }}
-                  />
-                  <div style={{ fontSize: '12px', textAlign: 'left' }}>
-                    <strong>Demo Trigger Mode (30s tracking limit)</strong>
-                    <div style={{ color: 'var(--color-text-muted)', fontSize: '10px' }}>Alarm sounds in 30 seconds of active sleep monitoring to verify chimes</div>
-                  </div>
-                </label>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '20px' }}>
-                <div>
-                  <label style={{ fontSize: '12px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '6px' }}>Alarm Target Time</label>
-                  <input 
-                    type="time" 
-                    value={alarmTime}
-                    onChange={(e) => setAlarmTime(e.target.value)}
-                    style={{ width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--glass-border)', padding: '12px', borderRadius: '10px', color: '#fff', fontSize: '16px', outline: 'none' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '12px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '6px' }}>Smart Wake Window: {alarmWindow} mins</label>
-                  <input 
-                    type="range" 
-                    min="10" 
-                    max="60" 
-                    step="5"
-                    value={alarmWindow}
-                    onChange={(e) => setAlarmWindow(e.target.value)}
-                    style={{ width: '100%' }}
-                  />
-                  <p style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
-                    Wakes you gently inside light sleep phase between {parseInt(alarmTime.split(':')[0]) - 1}:30 and {alarmTime}.
-                  </p>
-                </div>
-              </div>
-
-              <button 
-                className={`btn-primary ${isAlarmActive ? 'playing' : ''}`}
-                style={{ width: '100%', background: isAlarmActive ? '#ff4500' : '' }}
-                onClick={() => {
-                  setIsAlarmActive(!isAlarmActive);
-                  if (simulatedAlarmTriggered) {
-                    setSimulatedAlarmTriggered(false);
-                    stopAlarmSound();
-                  }
-                }}
-              >
-                {isAlarmActive ? 'Disable Smart Alarm' : 'Enable Smart Alarm'}
-              </button>
-            </div>
-
-            {simulatedAlarmTriggered && (
-              <div className="card glow-accent" style={{ border: '2px solid var(--color-accent)', textAlign: 'center', animation: 'pulse 1.5s infinite' }}>
-                <Bell size={32} style={{ color: 'var(--color-accent)', margin: '0 auto 12px auto' }} />
-                <h3 style={{ fontSize: '20px', fontWeight: 700, marginBottom: '6px' }}>Good Morning!</h3>
-                <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '16px' }}>Smart alarm detected light sleep stage.</p>
-                <button 
-                  className="btn-primary" 
-                  style={{ margin: '0 auto' }}
-                  onClick={() => {
-                    setSimulatedAlarmTriggered(false);
-                    setIsAlarmActive(false);
-                    stopAlarmSound();
-                  }}
-                >
-                  Dismiss Alarm
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* 6. AI COACH CHAT TAB */}
+        {/* 5. COACH CHAT TAB */}
         <div style={{ display: activeTab === 'coach' ? 'block' : 'none' }}>
           <AISleepCoach />
         </div>
 
-        {/* 7. PROFILE & SETTINGS TAB */}
+        {/* 6. PROFILE & SETTINGS TAB (Sleep Identity Hub) */}
         <div style={{ display: activeTab === 'profile' ? 'block' : 'none' }}>
           <div>
             {/* User Statistics Overview */}
@@ -963,8 +896,10 @@ export default function App() {
                   <User size={20} style={{ color: '#fff' }} />
                 </div>
                 <div>
-                  <h3 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Sleep Performance Report</h3>
-                  <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Real-time statistics pipeline</span>
+                  <h3 style={{ fontSize: '16px', fontWeight: 600, margin: 0, fontFamily: 'var(--font-family-display)' }}>
+                    Sleep Identity Hub
+                  </h3>
+                  <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Advanced biometric profiling</span>
                 </div>
               </div>
 
@@ -1009,7 +944,7 @@ export default function App() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {/* Age Input */}
                 <div>
-                  <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>User Age (determines suggested goals)</label>
+                  <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>User Age</label>
                   <input 
                     type="number" 
                     value={userAge}
@@ -1035,25 +970,18 @@ export default function App() {
                   <>
                     {/* Suggested target information */}
                     <div style={{ background: 'rgba(0, 240, 255, 0.05)', padding: '10px 12px', borderRadius: '6px', borderLeft: '3px solid var(--color-accent)', fontSize: '11px', color: 'var(--color-text-muted)' }}>
-                      Scientifically recommended duration for your age group: <strong>{recommendedGoal}</strong>
+                      Scientifically recommended bedtime / wake interval: <strong>{recommendedGoal} hours</strong>
                     </div>
 
-                    {/* Target sleep duration dropdown - Clock Style interval picker representation */}
-                    <div>
-                      <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>Manual Target Duration</label>
-                      <select 
-                        value={customSleepGoal}
-                        onChange={(e) => setCustomSleepGoal(e.target.value)}
-                        style={{ width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--glass-border)', padding: '8px 10px', borderRadius: '8px', color: '#fff', outline: 'none', fontSize: '13px' }}
-                      >
-                        {Array.from({ length: 25 }, (_, i) => {
-                          const h = Math.floor(5 + i * 0.25);
-                          const m = (i * 15) % 60;
-                          const label = `${h < 10 ? '0' : ''}${h}h ${m < 10 ? '0' : ''}${m}m`;
-                          return <option key={label} value={label}>{label}</option>;
-                        })}
-                      </select>
-                    </div>
+                    {/* SVG timeline circular selector */}
+                    <SleepGoalTimelineSelector
+                      bedtime={bedtimeTime}
+                      wakeTime={alarmTime}
+                      onChange={(newBedtime, newWakeTime) => {
+                        setBedtimeTime(newBedtime);
+                        setAlarmTime(newWakeTime);
+                      }}
+                    />
 
                     {/* Days Active configuration */}
                     <div>
@@ -1096,16 +1024,6 @@ export default function App() {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 <div>
-                  <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>Bedtime Schedule</label>
-                  <input 
-                    type="time" 
-                    value={bedtimeTime}
-                    onChange={(e) => setBedtimeTime(e.target.value)}
-                    style={{ width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--glass-border)', padding: '8px 12px', borderRadius: '8px', color: '#fff', outline: 'none', fontSize: '13px' }}
-                  />
-                </div>
-
-                <div>
                   <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>Reminder Offset</label>
                   <select
                     value={reminderOption}
@@ -1141,15 +1059,15 @@ export default function App() {
           </div>
         </div>
 
-        {/* --- BOTTOM NAVIGATION BAR --- */}
-        <nav className="navbar">
+        {/* --- BOTTOM NAVIGATION BAR (Apple style floating) --- */}
+        <nav className="navbar" style={{ background: 'rgba(3, 4, 11, 0.85)', borderRadius: '24px 24px 0 0', boxShadow: '0 -8px 30px rgba(0,0,0,0.5)' }}>
           <button className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`} onClick={() => setActiveTab('dashboard')}>
             <Compass />
             Dashboard
           </button>
           <button className={`nav-item ${activeTab === 'tracker' ? 'active' : ''}`} onClick={() => setActiveTab('tracker')}>
             <Moon />
-            Sleep Monitor
+            Monitor
           </button>
           <button className={`nav-item ${activeTab === 'analytics' ? 'active' : ''}`} onClick={() => setActiveTab('analytics')}>
             <TrendingUp />
