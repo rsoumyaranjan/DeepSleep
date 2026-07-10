@@ -8,8 +8,8 @@ export default function SoundMixer() {
     pink: 0,
     brown: 0,
     binaural: 0,
-    rain: 0,
-    ocean: 0,
+    rain: 0.3,
+    ocean: 0.2,
   });
 
   const audioCtxRef = useRef(null);
