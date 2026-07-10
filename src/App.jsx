@@ -228,10 +228,12 @@ export default function App() {
   }, [isAlarmActive]);
 
   return (
-    <div className="space-bg">
-      <div className="stars"></div>
-      <div className="nebula-purple"></div>
-      <div className="nebula-cyan"></div>
+    <>
+      <div className="space-bg">
+        <div className="stars"></div>
+        <div className="nebula-purple"></div>
+        <div className="nebula-cyan"></div>
+      </div>
 
       <div className="app-container">
         <header className="header">
@@ -678,6 +680,6 @@ export default function App() {
           </button>
         </nav>
       </div>
-    </div>
+    </>
   );
 }
