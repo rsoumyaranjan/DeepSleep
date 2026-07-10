@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Mic, MicOff, AlertCircle, VolumeX } from 'lucide-react';
 
-export default function NoiseTracker() {
+export default function NoiseTracker({ isActive = true }) {
   const [isMonitoring, setIsMonitoring] = useState(false);
   const [soundLevel, setSoundLevel] = useState(0);
   const [soundClass, setSoundClass] = useState('Calm');
@@ -28,7 +28,9 @@ export default function NoiseTracker() {
       analyserRef.current = analyser;
 
       setIsMonitoring(true);
-      visualize();
+      if (isActive) {
+        visualize();
+      }
     } catch (err) {
       console.error('Error accessing microphone:', err);
       alert('Could not access microphone. Please grant permission to enable room noise tracking.');
@@ -38,6 +40,7 @@ export default function NoiseTracker() {
   const stopMonitoring = () => {
     if (animationRef.current) {
       cancelAnimationFrame(animationRef.current);
+      animationRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
@@ -45,6 +48,7 @@ export default function NoiseTracker() {
     if (audioCtxRef.current) {
       audioCtxRef.current.close();
     }
+    analyserRef.current = null;
     setIsMonitoring(false);
     setSoundLevel(0);
     setSoundClass('Calm');
@@ -55,11 +59,15 @@ export default function NoiseTracker() {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const analyser = analyserRef.current;
+    if (!analyser) return;
     const bufferLength = analyser.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
 
     const draw = () => {
-      if (!analyserRef.current) return;
+      if (!analyserRef.current || !isActive) {
+        animationRef.current = null;
+        return;
+      }
       animationRef.current = requestAnimationFrame(draw);
 
       analyser.getByteFrequencyData(dataArray);
@@ -120,6 +128,12 @@ export default function NoiseTracker() {
       return () => clearTimeout(timer);
     }
   }, [soundClass, isMonitoring]);
+
+  useEffect(() => {
+    if (isMonitoring && isActive && !animationRef.current) {
+      visualize();
+    }
+  }, [isActive, isMonitoring]);
 
   useEffect(() => {
     return () => stopMonitoring();

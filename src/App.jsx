@@ -57,6 +57,47 @@ export default function App() {
   const [isAlarmActive, setIsAlarmActive] = useState(false);
   const [simulatedAlarmTriggered, setSimulatedAlarmTriggered] = useState(false);
 
+  const alarmAudioCtxRef = useRef(null);
+  const alarmIntervalRef = useRef(null);
+
+  const startAlarmSound = () => {
+    if (alarmIntervalRef.current) return;
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    alarmAudioCtxRef.current = ctx;
+    const notes = [261.63, 329.63, 392.00, 523.25];
+    let noteIdx = 0;
+    const playNextNote = () => {
+      if (ctx.state === 'suspended') {
+        ctx.resume();
+      }
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[noteIdx], ctx.currentTime);
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.2, ctx.currentTime + 0.1);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.2);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 1.3);
+      noteIdx = (noteIdx + 1) % notes.length;
+    };
+    playNextNote();
+    alarmIntervalRef.current = setInterval(playNextNote, 800);
+  };
+
+  const stopAlarmSound = () => {
+    if (alarmIntervalRef.current) {
+      clearInterval(alarmIntervalRef.current);
+      alarmIntervalRef.current = null;
+    }
+    if (alarmAudioCtxRef.current) {
+      alarmAudioCtxRef.current.close();
+      alarmAudioCtxRef.current = null;
+    }
+  };
+
   // Breathing tool state
   const [breathState, setBreathState] = useState('Tap Start'); // Inhale, Hold, Exhale, Tap Start
   const [breathTimer, setBreathTimer] = useState(0);
@@ -175,9 +216,15 @@ export default function App() {
     if (isAlarmActive) {
       timer = setTimeout(() => {
         setSimulatedAlarmTriggered(true);
+        startAlarmSound();
       }, 5000); // Simulate smart alarm waking after 5 seconds
+    } else {
+      stopAlarmSound();
     }
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      stopAlarmSound();
+    };
   }, [isAlarmActive]);
 
   return (
@@ -199,7 +246,7 @@ export default function App() {
         </header>
 
         {/* --- MAIN PAGE TABS --- */}
-        {activeTab === 'dashboard' && (
+        <div style={{ display: activeTab === 'dashboard' ? 'block' : 'none' }}>
           <div>
             {/* Scoreboard Gauges */}
             <div className="scores-container">
@@ -254,7 +301,7 @@ export default function App() {
 
               {/* Simple Circadian Curve SVG */}
               <div style={{ width: '100%', height: '100px', background: 'rgba(0,0,0,0.2)', borderRadius: '12px', padding: '10px 5px', position: 'relative' }}>
-                <svg width="100%" height="80">
+                <svg width="100%" height="80" viewBox="0 0 360 80">
                   <path 
                     d="M 10,40 Q 90,0 180,40 T 350,40" 
                     fill="none" 
@@ -289,9 +336,9 @@ export default function App() {
             {/* AI Assistant Chat Preview */}
             <AISleepCoach />
           </div>
-        )}
+        </div>
 
-        {activeTab === 'tracker' && (
+        <div style={{ display: activeTab === 'tracker' ? 'block' : 'none' }}>
           <div>
             {/* Log form */}
             <form className="card" onSubmit={handleAddLog}>
@@ -337,127 +384,173 @@ export default function App() {
                     <option value="High">High</option>
                   </select>
                 </div>
+                <div>
+                  <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>Alcohol Intake (drinks)</label>
+                  <input 
+                    type="number" 
+                    value={logForm.alcohol}
+                    onChange={(e) => setLogForm({ ...logForm, alcohol: e.target.value })}
+                    style={{ width: '100%', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--glass-border)', padding: '10px', borderRadius: '8px', color: '#fff', outline: 'none' }}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                  <label style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginBottom: '4px' }}>Exercised Yesterday?</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', height: '40px' }}>
+                    <input 
+                      type="checkbox" 
+                      checked={logForm.exercise}
+                      onChange={(e) => setLogForm({ ...logForm, exercise: e.target.checked })}
+                      style={{ cursor: 'pointer', width: '18px', height: '18px', accentColor: 'var(--color-primary)' }}
+                    />
+                    <span style={{ fontSize: '13px' }}>Yes, active</span>
+                  </label>
+                </div>
               </div>
-              <button type="submit" className="btn-primary" style={{ width: '100%' }}>Add Log Entry</button>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button type="submit" className="btn-primary" style={{ flexGrow: 1 }}>Add Log Entry</button>
+                <button 
+                  type="button" 
+                  className="btn-secondary" 
+                  style={{ border: '1px solid rgba(239, 68, 68, 0.4)', color: '#ef4444' }}
+                  onClick={() => {
+                    if (confirm("Are you sure you want to reset all sleep logs? This cannot be undone.")) {
+                      setSleepLogs([]);
+                    }
+                  }}
+                >
+                  Reset Logs
+                </button>
+              </div>
             </form>
 
-            {/* Charts Panel */}
-            <div className="card">
-              <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Sleep Quality Trends</h2>
-              <div style={{ width: '100%', height: '180px', display: 'flex', flexDirection: 'column' }}>
-                <svg width="100%" height="140" viewBox="0 0 350 140" preserveAspectRatio="none">
-                  <defs>
-                    <linearGradient id="colorQuality" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="var(--color-accent)" stopOpacity={0.4}/>
-                      <stop offset="95%" stopColor="var(--color-accent)" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <line x1="0" y1="30" x2="350" y2="30" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
-                  <line x1="0" y1="70" x2="350" y2="70" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
-                  <line x1="0" y1="110" x2="350" y2="110" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
-                  
-                  {sleepLogs.length > 1 && (
-                    <>
-                      <path
-                        d={`M 0,140 L ${sleepLogs.map((log, idx) => {
-                          const x = (idx / (sleepLogs.length - 1)) * 350;
-                          const y = 130 - (log.quality / 100) * 110;
-                          return `${x},${y}`;
-                        }).join(' L ')} L 350,140 Z`}
-                        fill="url(#colorQuality)"
-                      />
-                      <path
-                        d={`M ${sleepLogs.map((log, idx) => {
-                          const x = (idx / (sleepLogs.length - 1)) * 350;
-                          const y = 130 - (log.quality / 100) * 110;
-                          return `${x},${y}`;
-                        }).join(' L ')}`}
-                        fill="none"
-                        stroke="var(--color-accent)"
-                        strokeWidth="2.5"
-                      />
-                    </>
-                  )}
-                  {sleepLogs.map((log, idx) => {
-                    const x = (idx / (sleepLogs.length - 1)) * 350;
-                    const y = 130 - (log.quality / 100) * 110;
-                    return (
-                      <circle key={idx} cx={x} cy={y} r="4" fill="#fff" stroke="var(--color-accent)" strokeWidth="2" />
-                    );
-                  })}
-                </svg>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', fontSize: '11px', color: 'var(--color-text-muted)' }}>
-                  {sleepLogs.map((log, idx) => (
-                    <span key={idx}>{log.date}</span>
-                  ))}
-                </div>
+            {sleepLogs.length === 0 ? (
+              <div className="card" style={{ padding: '40px 20px', textAlign: 'center', background: 'rgba(255,255,255,0.01)', borderRadius: '12px', border: '1px dashed var(--glass-border)' }}>
+                <p style={{ color: 'var(--color-text-muted)', fontSize: '13px' }}>No sleep logs recorded yet. Add your first log above to see trend analyses.</p>
               </div>
-            </div>
-
-            <div className="card">
-              <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Duration vs Caffeine Intake</h2>
-              <div style={{ width: '100%', height: '180px', display: 'flex', flexDirection: 'column' }}>
-                <svg width="100%" height="130" viewBox="0 0 350 130" preserveAspectRatio="none">
-                  <line x1="0" y1="30" x2="350" y2="30" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
-                  <line x1="0" y1="70" x2="350" y2="70" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
-                  
-                  {sleepLogs.map((log, idx) => {
-                    const maxScale = 10;
-                    const xOffset = (idx / sleepLogs.length) * 350 + 12;
-                    const durationHeight = Math.min((log.duration / maxScale) * 100, 100);
-                    const caffeineHeight = Math.min((log.caffeine / maxScale) * 100, 100);
-                    const barWidth = 10;
-
-                    return (
-                      <g key={idx}>
-                        <rect
-                          x={xOffset}
-                          y={120 - durationHeight}
-                          width={barWidth}
-                          height={durationHeight}
-                          fill="var(--color-primary)"
-                          rx="2"
-                        />
-                        <rect
-                          x={xOffset + barWidth + 4}
-                          y={120 - caffeineHeight}
-                          width={barWidth}
-                          height={caffeineHeight}
-                          fill="var(--color-warning)"
-                          rx="2"
-                        />
-                      </g>
-                    );
-                  })}
-                  <line x1="0" y1="120" x2="350" y2="120" stroke="rgba(255,255,255,0.1)" />
-                </svg>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', fontSize: '11px', color: 'var(--color-text-muted)' }}>
-                  {sleepLogs.map((log, idx) => (
-                    <span key={idx} style={{ width: '40px', textAlign: 'center' }}>{log.date}</span>
-                  ))}
-                </div>
-                <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', marginTop: '6px', fontSize: '11px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <span style={{ width: '10px', height: '10px', background: 'var(--color-primary)', borderRadius: '2px' }} />
-                    <span style={{ color: 'var(--color-text-muted)' }}>Duration (hrs)</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <span style={{ width: '10px', height: '10px', background: 'var(--color-warning)', borderRadius: '2px' }} />
-                    <span style={{ color: 'var(--color-text-muted)' }}>Caffeine (cups)</span>
+            ) : (
+              <>
+                {/* Charts Panel */}
+                <div className="card">
+                  <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Sleep Quality Trends</h2>
+                  <div style={{ width: '100%', height: '180px', display: 'flex', flexDirection: 'column' }}>
+                    <svg width="100%" height="140" viewBox="0 0 350 140" preserveAspectRatio="none">
+                      <defs>
+                        <linearGradient id="colorQuality" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="var(--color-accent)" stopOpacity={0.4}/>
+                          <stop offset="95%" stopColor="var(--color-accent)" stopOpacity={0}/>
+                        </linearGradient>
+                      </defs>
+                      <line x1="0" y1="30" x2="350" y2="30" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
+                      <line x1="0" y1="70" x2="350" y2="70" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
+                      <line x1="0" y1="110" x2="350" y2="110" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
+                      
+                      {sleepLogs.length > 1 && (
+                        <>
+                          <path
+                            d={`M 0,140 L ${sleepLogs.map((log, idx) => {
+                              const x = (idx / (sleepLogs.length - 1)) * 350;
+                              const y = 130 - (log.quality / 100) * 110;
+                              return `${x},${y}`;
+                            }).join(' L ')} L 350,140 Z`}
+                            fill="url(#colorQuality)"
+                          />
+                          <path
+                            d={`M ${sleepLogs.map((log, idx) => {
+                              const x = (idx / (sleepLogs.length - 1)) * 350;
+                              const y = 130 - (log.quality / 100) * 110;
+                              return `${x},${y}`;
+                            }).join(' L ')}`}
+                            fill="none"
+                            stroke="var(--color-accent)"
+                            strokeWidth="2.5"
+                          />
+                        </>
+                      )}
+                      {sleepLogs.length > 1 && sleepLogs.map((log, idx) => {
+                        const x = (idx / (sleepLogs.length - 1)) * 350;
+                        const y = 130 - (log.quality / 100) * 110;
+                        return (
+                          <circle key={idx} cx={x} cy={y} r="4" fill="#fff" stroke="var(--color-accent)" strokeWidth="2" />
+                        );
+                      })}
+                      {sleepLogs.length === 1 && (
+                        <circle cx="175" cy={130 - (sleepLogs[0].quality / 100) * 110} r="4" fill="#fff" stroke="var(--color-accent)" strokeWidth="2" />
+                      )}
+                    </svg>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', fontSize: '11px', color: 'var(--color-text-muted)' }}>
+                      {sleepLogs.map((log, idx) => (
+                        <span key={idx}>{log.date}</span>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
+
+                <div className="card">
+                  <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Duration vs Caffeine Intake</h2>
+                  <div style={{ width: '100%', height: '180px', display: 'flex', flexDirection: 'column' }}>
+                    <svg width="100%" height="130" viewBox="0 0 350 130" preserveAspectRatio="none">
+                      <line x1="0" y1="30" x2="350" y2="30" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
+                      <line x1="0" y1="70" x2="350" y2="70" stroke="rgba(255,255,255,0.05)" strokeDasharray="3" />
+                      
+                      {sleepLogs.map((log, idx) => {
+                        const maxScale = 10;
+                        const xOffset = (idx / sleepLogs.length) * 350 + 12;
+                        const durationHeight = Math.min((log.duration / maxScale) * 100, 100);
+                        const caffeineHeight = Math.min((log.caffeine / maxScale) * 100, 100);
+                        const barWidth = 10;
+
+                        return (
+                          <g key={idx}>
+                            <rect
+                              x={xOffset}
+                              y={120 - durationHeight}
+                              width={barWidth}
+                              height={durationHeight}
+                              fill="var(--color-primary)"
+                              rx="2"
+                            />
+                            <rect
+                              x={xOffset + barWidth + 4}
+                              y={120 - caffeineHeight}
+                              width={barWidth}
+                              height={caffeineHeight}
+                              fill="var(--color-warning)"
+                              rx="2"
+                            />
+                          </g>
+                        );
+                      })}
+                      <line x1="0" y1="120" x2="350" y2="120" stroke="rgba(255,255,255,0.1)" />
+                    </svg>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', fontSize: '11px', color: 'var(--color-text-muted)' }}>
+                      {sleepLogs.map((log, idx) => (
+                        <span key={idx} style={{ width: '40px', textAlign: 'center' }}>{log.date}</span>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', marginTop: '6px', fontSize: '11px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ width: '10px', height: '10px', background: 'var(--color-primary)', borderRadius: '2px' }} />
+                        <span style={{ color: 'var(--color-text-muted)' }}>Duration (hrs)</span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ width: '10px', height: '10px', background: 'var(--color-warning)', borderRadius: '2px' }} />
+                        <span style={{ color: 'var(--color-text-muted)' }}>Caffeine (cups)</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
-        )}
+        </div>
 
-        {activeTab === 'sounds' && (
+        <div style={{ display: activeTab === 'sounds' ? 'block' : 'none' }}>
           <div>
             <SoundMixer />
           </div>
-        )}
+        </div>
 
-        {activeTab === 'breathing' && (
+        <div style={{ display: activeTab === 'breathing' ? 'block' : 'none' }}>
           <div className="card" style={{ textAlign: 'center' }}>
             <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '6px' }}>Breathing & Relaxation Guide</h2>
             <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '24px' }}>
@@ -475,9 +568,9 @@ export default function App() {
               <button className="btn-secondary" onClick={stopBreathing}>Stop</button>
             </div>
           </div>
-        )}
+        </div>
 
-        {activeTab === 'alarm' && (
+        <div style={{ display: activeTab === 'alarm' ? 'block' : 'none' }}>
           <div>
             <div className="card">
               <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Smart Alarm Window</h2>
@@ -513,7 +606,10 @@ export default function App() {
                 style={{ width: '100%', background: isAlarmActive ? '#ff4500' : '' }}
                 onClick={() => {
                   setIsAlarmActive(!isAlarmActive);
-                  if (simulatedAlarmTriggered) setSimulatedAlarmTriggered(false);
+                  if (simulatedAlarmTriggered) {
+                    setSimulatedAlarmTriggered(false);
+                    stopAlarmSound();
+                  }
                 }}
               >
                 {isAlarmActive ? 'Disable Smart Alarm' : 'Enable Smart Alarm'}
@@ -531,6 +627,7 @@ export default function App() {
                   onClick={() => {
                     setSimulatedAlarmTriggered(false);
                     setIsAlarmActive(false);
+                    stopAlarmSound();
                   }}
                 >
                   Dismiss Alarm
@@ -545,13 +642,13 @@ export default function App() {
               }
             `}</style>
           </div>
-        )}
+        </div>
 
-        {activeTab === 'noise' && (
+        <div style={{ display: activeTab === 'noise' ? 'block' : 'none' }}>
           <div>
-            <NoiseTracker />
+            <NoiseTracker isActive={activeTab === 'noise'} />
           </div>
-        )}
+        </div>
 
         {/* --- BOTTOM NAVIGATION BAR --- */}
         <nav className="navbar">

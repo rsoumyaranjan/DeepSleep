@@ -67,17 +67,34 @@ export default function AISleepCoach() {
     // Call Gemini API or fallback
     if (apiKey.trim()) {
       try {
+        // Filter messages to build the contents array, starting only from the first user message
+        const historyMessages = messages.filter((msg, idx) => {
+          if (idx === 0 && msg.role === 'ai') return false;
+          return true;
+        });
+
+        const contents = historyMessages.map(msg => ({
+          role: msg.role === 'ai' ? 'model' : 'user',
+          parts: [{ text: msg.text }]
+        }));
+
+        contents.push({
+          role: 'user',
+          parts: [{ text: textToSend }]
+        });
+
         const response = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              contents: [{
+              contents: contents,
+              systemInstruction: {
                 parts: [{
-                  text: `You are DeepSleep AI, an elite sleep doctor, psychologist, and health coach. Provide concise, premium advice. Help with: sleep quality, fatigue score improvements, circadian rhythm optimization, dream journaling analysis. Question: ${textToSend}`
+                  text: "You are DeepSleep AI, an elite sleep doctor, psychologist, and health coach. Provide concise, premium advice. Help with: sleep quality, fatigue score improvements, circadian rhythm optimization, dream journaling analysis."
                 }]
-              }]
+              }
             })
           }
         );
