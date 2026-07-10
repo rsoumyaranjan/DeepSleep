@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <!-- Definition of gradients for modern premium cyber-neon aesthetics -->
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#04050d" />
+      <stop offset="100%" stop-color="#0a0b16" />
+    </linearGradient>
+    <linearGradient id="glow-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8a2be2" />
+      <stop offset="100%" stop-color="#00f0ff" />
+    </linearGradient>
+    <linearGradient id="moon-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f0ff" />
+      <stop offset="50%" stop-color="#8a2be2" />
+      <stop offset="100%" stop-color="#4b0082" />
+    </linearGradient>
+    <filter id="neon-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Background Base -->
+  <rect width="512" height="512" rx="112" fill="url(#bg-grad)" stroke="rgba(255,255,255,0.05)" stroke-width="4" />
+
+  <!-- Inner circular ring representing sleep continuity -->
+  <circle cx="256" cy="256" r="180" fill="none" stroke="url(#glow-grad)" stroke-width="8" opacity="0.15" />
+
+  <!-- Active sleep frequency waves (representing brain REM/Deep waves) -->
+  <path d="M 120 340 Q 188 320 256 340 T 392 340" fill="none" stroke="url(#glow-grad)" stroke-width="4" opacity="0.3" />
+  <path d="M 140 360 Q 198 348 256 360 T 372 360" fill="none" stroke="url(#glow-grad)" stroke-width="2" opacity="0.15" />
+
+  <!-- Stylized Eclipse Moon - central sleep icon -->
+  <g filter="url(#neon-glow)">
+    <!-- Main Outer Moon outline -->
+    <path d="M 256 120 A 136 136 0 1 0 392 256 A 136 136 0 1 1 256 120 Z" fill="url(#moon-grad)" />
+  </g>
+
+  <!-- Tiny twinkling star/sparkle representing sleep/dream state -->
+  <path d="M 330 170 L 334 178 L 342 182 L 334 186 L 330 194 L 326 186 L 318 182 L 326 178 Z" fill="#ffffff" opacity="0.9" />
+  <path d="M 230 140 L 232 144 L 236 146 L 232 148 L 230 152 L 228 148 L 224 146 L 228 144 Z" fill="#ffffff" opacity="0.75" />
+</svg>

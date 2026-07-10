@@ -183,9 +183,19 @@ export default function SleepAnalytics({ sessions = [], onDeleteSession }) {
               }}
             >
               <div>
-                <span style={{ fontSize: '12px', fontWeight: 600 }}>{session.date}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 600 }}>{session.date}</span>
+                  <span style={{ fontSize: '9px', background: session.type === 'Nap' ? 'rgba(0, 240, 255, 0.15)' : 'rgba(138, 43, 226, 0.15)', color: session.type === 'Nap' ? 'var(--color-accent)' : 'var(--color-primary)', padding: '1px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
+                    {session.type || 'Night Sleep'}
+                  </span>
+                  {session.confidence && (
+                    <span style={{ fontSize: '9px', color: 'var(--color-text-muted)' }}>
+                      {session.confidence}% Confidence
+                    </span>
+                  )}
+                </div>
                 <div style={{ fontSize: '10px', color: 'var(--color-text-muted)', marginTop: '2px' }}>
-                  Duration: {session.duration} hrs | Quality: {session.quality}% | Snores: {session.snoreCount || 0}
+                  Duration: {session.duration} hrs | Quality: {session.quality}% | Snore: {session.snoreSeverity || 'None'} ({session.snoreCount || 0})
                 </div>
               </div>
               <button 

@@ -34,15 +34,27 @@ export default function App() {
   
   // Sleep sessions history (from sensor tracking)
   const [sleepSessions, setSleepSessions] = useState(() => {
-    const saved = localStorage.getItem('sleep_sessions');
-    return saved ? JSON.parse(saved) : [
-      { id: '1', date: 'Jul 4', duration: 7.2, quality: 78, efficiency: 85, deepPct: 25, remPct: 20, lightPct: 45, awakePct: 10, snoreCount: 12, movementCount: 18, timeline: [] },
-      { id: '2', date: 'Jul 5', duration: 6.5, quality: 65, efficiency: 78, deepPct: 20, remPct: 15, lightPct: 50, awakePct: 15, snoreCount: 22, movementCount: 28, timeline: [] },
-      { id: '3', date: 'Jul 6', duration: 8.0, quality: 88, efficiency: 92, deepPct: 30, remPct: 25, lightPct: 35, awakePct: 10, snoreCount: 5,  movementCount: 12, timeline: [] },
-      { id: '4', date: 'Jul 7', duration: 7.5, quality: 80, efficiency: 86, deepPct: 26, remPct: 22, lightPct: 42, awakePct: 10, snoreCount: 8,  movementCount: 15, timeline: [] },
-      { id: '5', date: 'Jul 8', duration: 6.0, quality: 58, efficiency: 70, deepPct: 15, remPct: 15, lightPct: 55, awakePct: 15, snoreCount: 30, movementCount: 35, timeline: [] },
-      { id: '6', date: 'Jul 9', duration: 8.5, quality: 92, efficiency: 95, deepPct: 35, remPct: 20, lightPct: 40, awakePct: 5,  snoreCount: 3,  movementCount: 8,  timeline: [] },
-    ];
+    try {
+      const saved = localStorage.getItem('sleep_sessions');
+      return saved ? JSON.parse(saved) : [
+        { id: '1', date: 'Jul 4', duration: 7.2, quality: 78, efficiency: 85, deepPct: 25, remPct: 20, lightPct: 45, awakePct: 10, snoreCount: 12, movementCount: 18, timeline: [] },
+        { id: '2', date: 'Jul 5', duration: 6.5, quality: 65, efficiency: 78, deepPct: 20, remPct: 15, lightPct: 50, awakePct: 15, snoreCount: 22, movementCount: 28, timeline: [] },
+        { id: '3', date: 'Jul 6', duration: 8.0, quality: 88, efficiency: 92, deepPct: 30, remPct: 25, lightPct: 35, awakePct: 10, snoreCount: 5,  movementCount: 12, timeline: [] },
+        { id: '4', date: 'Jul 7', duration: 7.5, quality: 80, efficiency: 86, deepPct: 26, remPct: 22, lightPct: 42, awakePct: 10, snoreCount: 8,  movementCount: 15, timeline: [] },
+        { id: '5', date: 'Jul 8', duration: 6.0, quality: 58, efficiency: 70, deepPct: 15, remPct: 15, lightPct: 55, awakePct: 15, snoreCount: 30, movementCount: 35, timeline: [] },
+        { id: '6', date: 'Jul 9', duration: 8.5, quality: 92, efficiency: 95, deepPct: 35, remPct: 20, lightPct: 40, awakePct: 5,  snoreCount: 3,  movementCount: 8,  timeline: [] },
+      ];
+    } catch (e) {
+      console.warn("Corrupted sleep session logs. Resetting history database.", e);
+      return [
+        { id: '1', date: 'Jul 4', duration: 7.2, quality: 78, efficiency: 85, deepPct: 25, remPct: 20, lightPct: 45, awakePct: 10, snoreCount: 12, movementCount: 18, timeline: [] },
+        { id: '2', date: 'Jul 5', duration: 6.5, quality: 65, efficiency: 78, deepPct: 20, remPct: 15, lightPct: 50, awakePct: 15, snoreCount: 22, movementCount: 28, timeline: [] },
+        { id: '3', date: 'Jul 6', duration: 8.0, quality: 88, efficiency: 92, deepPct: 30, remPct: 25, lightPct: 35, awakePct: 10, snoreCount: 5,  movementCount: 12, timeline: [] },
+        { id: '4', date: 'Jul 7', duration: 7.5, quality: 80, efficiency: 86, deepPct: 26, remPct: 22, lightPct: 42, awakePct: 10, snoreCount: 8,  movementCount: 15, timeline: [] },
+        { id: '5', date: 'Jul 8', duration: 6.0, quality: 58, efficiency: 70, deepPct: 15, remPct: 15, lightPct: 55, awakePct: 15, snoreCount: 30, movementCount: 35, timeline: [] },
+        { id: '6', date: 'Jul 9', duration: 8.5, quality: 92, efficiency: 95, deepPct: 35, remPct: 20, lightPct: 40, awakePct: 5,  snoreCount: 3,  movementCount: 8,  timeline: [] },
+      ];
+    }
   });
 
   // Chronotype profile
@@ -56,6 +68,7 @@ export default function App() {
 
   // Active Sleep Tracking States
   const [isTracking, setIsTracking] = useState(false);
+  const [isNapMode, setIsNapMode] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [currentDb, setCurrentDb] = useState(0);
   const [currentStage, setCurrentStage] = useState('Awake');
@@ -125,7 +138,7 @@ export default function App() {
       }
 
       // Initialize sleep detector model
-      detectorRef.current = new SleepDetector();
+      detectorRef.current = new SleepDetector(isNapMode);
       detectorRef.current.start();
 
       setIsTracking(true);
@@ -140,11 +153,12 @@ export default function App() {
           
           // Estimate stage and record to timeline every 10 seconds for demo accuracy
           if (nextSecs % 10 === 0 && detectorRef.current) {
-            const stage = detectorRef.current.estimateSleepStage(mins);
+            const { stage, confidence } = detectorRef.current.estimateSleepStage(mins);
             setCurrentStage(stage);
             detectorRef.current.timeline.push({
               time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              stage
+              stage,
+              confidence
             });
             
             // Smart alarm check logic during active sleep tracking
@@ -196,9 +210,14 @@ export default function App() {
     }
 
     if (detectorRef.current) {
-      const summary = detectorRef.current.compileSession(new Date());
-      setSleepSessions(prev => [...prev, summary]);
-      setActiveTab('analytics'); // Go straight to trends visualization!
+      try {
+        const summary = detectorRef.current.compileSession(new Date());
+        setSleepSessions(prev => [...prev, summary]);
+        setActiveTab('analytics'); // Go straight to trends visualization!
+      } catch (err) {
+        console.warn(err);
+        alert(err.message || "Failed to save sleep session.");
+      }
     }
 
     setIsTracking(false);
@@ -532,8 +551,24 @@ export default function App() {
                   Place your phone on the bedside table. Sleep OS will monitor your motion levels and ambient snoring cycles to compute sleep stages.
                 </p>
 
+                {/* Session Mode Selector */}
+                <div style={{ display: 'flex', gap: '8px', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--glass-border)', padding: '10px 14px', borderRadius: '12px', margin: '0 auto 20px auto', maxWidth: '320px', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 600 }}>Tracking Mode:</span>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                    <input 
+                      type="checkbox" 
+                      checked={isNapMode}
+                      onChange={(e) => setIsNapMode(e.target.checked)}
+                      style={{ cursor: 'pointer', width: '16px', height: '16px', accentColor: 'var(--color-primary)' }}
+                    />
+                    <span style={{ fontSize: '12px', color: isNapMode ? 'var(--color-accent)' : '#fff' }}>
+                      {isNapMode ? "Daytime Nap" : "Night Sleep"}
+                    </span>
+                  </label>
+                </div>
+
                 {/* Info panels */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)', margin: '0 auto 30px auto', maxWidth: '320px', textAlign: 'left' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)', margin: '0 auto 20px auto', maxWidth: '320px', textAlign: 'left' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
                     <CheckCircle size={16} style={{ color: 'var(--color-accent)' }} />
                     <span>Microphone analysis active</span>

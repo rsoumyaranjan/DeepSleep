@@ -3,10 +3,17 @@ import { Send, Mic, MicOff, Key, Sparkles, Wand2, Download, Trash } from 'lucide
 
 export default function AISleepCoach() {
   const [messages, setMessages] = useState(() => {
-    const saved = localStorage.getItem('deepsleep_chat_history');
-    return saved ? JSON.parse(saved) : [
-      { role: 'ai', text: "Hello! I am your DeepSleep AI Coach. I have analyzed your recent sleep stage splits, movement tracking, and snore events. Ask me about your sleep analytics or dictate your Dream Journal!" }
-    ];
+    try {
+      const saved = localStorage.getItem('deepsleep_chat_history');
+      return saved ? JSON.parse(saved) : [
+        { role: 'ai', text: "Hello! I am your DeepSleep AI Coach. I have analyzed your recent sleep stage splits, movement tracking, and snore events. Ask me about your sleep analytics or dictate your Dream Journal!" }
+      ];
+    } catch (e) {
+      console.warn("Corrupted chat history. Resetting history logs.", e);
+      return [
+        { role: 'ai', text: "Hello! I am your DeepSleep AI Coach. I have analyzed your recent sleep stage splits, movement tracking, and snore events. Ask me about your sleep analytics or dictate your Dream Journal!" }
+      ];
+    }
   });
   const [inputText, setInputText] = useState('');
   const [apiKey, setApiKey] = useState(localStorage.getItem('gemini_api_key') || '');
